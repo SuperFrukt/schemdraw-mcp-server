@@ -257,9 +257,46 @@ def _check_unconnected_pins(tol: float = 0.08) -> dict[str, list]:
                     seen_dangling.add(rounded)
                     dangling_wires.append([rounded[0], rounded[1]])
 
+    # Check label-to-wire and label-to-label overlaps
+    label_overlaps: list[str] = []
+    label_boxes: list[tuple[str, float, float, float, float]] = []
+    for lbl in circuit_state.get("labels", []):
+        text = str(lbl.get("text", ""))
+        cx, cy = lbl.get("box_center", lbl.get("position", [0.0, 0.0]))
+        half_w = max(0.25, len(text) * 0.08)
+        half_h = 0.14
+        label_boxes.append((text, cx - half_w, cx + half_w, cy - half_h, cy + half_h))
+
+    for i, (text, x_min, x_max, y_min, y_max) in enumerate(label_boxes):
+        # Check against wire segments (simple center-distance / box hit check)
+        for (x1, y1), (x2, y2) in wire_segments:
+            # Skip very short zero-length segments
+            if _point_dist((x1, y1), (x2, y2)) < 1e-6:
+                continue
+            # Sample 5 points along segment to check intersection with label box
+            hit = False
+            for k in range(5):
+                t = k / 4.0
+                sx = x1 + t * (x2 - x1)
+                sy = y1 + t * (y2 - y1)
+                if x_min <= sx <= x_max and y_min <= sy <= y_max:
+                    hit = True
+                    break
+            if hit:
+                msg = f"label '{text}' overlaps wire"
+                if msg not in label_overlaps:
+                    label_overlaps.append(msg)
+                break
+        # Check against other labels
+        for j in range(i + 1, len(label_boxes)):
+            o_text, ox_min, ox_max, oy_min, oy_max = label_boxes[j]
+            if x_min < ox_max and x_max > ox_min and y_min < oy_max and y_max > oy_min:
+                label_overlaps.append(f"label '{text}' overlaps label '{o_text}'")
+
     return {
         "unconnected_pins": sorted(set(unconnected_pins)),
         "dangling_wires": dangling_wires,
+        "label_overlaps": label_overlaps,
     }
 
 
@@ -564,12 +601,25 @@ def _do_add_label(arguments: dict[str, Any]) -> str:
         pt = _resolve_point_spec(pos)
     else:
         pt = (0.0, 0.0)
-    current_drawing.add(elm.Label().at(pt).label(text, loc=loc))
+    # Apply clean default offset so label text never sits directly on the wire/node
+    ofst_map = {
+        "top": (0.0, 0.32),
+        "bottom": (0.0, -0.32),
+        "left": (-0.18, 0.0),
+        "right": (0.18, 0.0),
+        "center": (0.0, 0.0),
+    }
+    ofst = ofst_map.get(loc, (0.0, 0.0))
+    current_drawing.add(elm.Label().at((pt[0] + ofst[0], pt[1] + ofst[1])).label(text, loc=loc))
     label_points.append(pt)
 
+    half_w = max(0.25, len(text) * 0.08)
+    box_cx = pt[0] + ofst[0] + (half_w if loc == "right" else (-half_w if loc == "left" else 0.0))
+    box_cy = pt[1] + ofst[1]
     lbl_spec: dict[str, Any] = {
         "text": text,
         "position": [round(pt[0], 3), round(pt[1], 3)],
+        "box_center": [round(box_cx, 3), round(box_cy, 3)],
         "loc": loc,
     }
     if comp_id:
@@ -604,9 +654,19 @@ def _add_auto_junction_dots(tol: float = 0.05) -> int:
         if not any(_point_dist(c, u) <= tol for u in unique_pts):
             unique_pts.append(c)
 
+    # Skip placing dots directly on an op-amp triangle output tip
+    opamp_tips: list[tuple[float, float]] = []
+    for cid, comp in components.items():
+        if component_types.get(cid, "").lower() == "opamp":
+            out_pt = getattr(comp, "absanchors", {}).get("out")
+            if out_pt is not None:
+                opamp_tips.append((float(out_pt[0]), float(out_pt[1])))
+
     added = 0
     for v in unique_pts:
         if any(_point_dist(v, d) <= tol for d in dot_points):
+            continue
+        if any(_point_dist(v, t) <= tol for t in opamp_tips):
             continue
         branches = 0
         for tp in term_pts:
