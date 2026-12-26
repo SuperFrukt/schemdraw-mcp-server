@@ -10,6 +10,7 @@ Forked from [`fukayatti/schemdraw-mcp-server`](https://github.com/fukayatti/sche
 
 ## Features
 
+- **Batch Circuit Building & Automatic Checks**: Build an entire circuit in one `build_circuit` JSON call, inspect it with `get_circuit_state`, and automatically catch `unconnected_pins` and `dangling_wires` before exporting.
 - **Full Schemdraw Element Support**: Dynamically exposes elements from `schemdraw.elements`, `schemdraw.logic`, and `schemdraw.dsp`.
 - **Multi-Pin Anchor Wiring**: Connect op-amps (`in1`, `in2`, `out`), BJTs (`base`, `collector`, `emitter`), MOSFETs (`gate`, `drain`, `source`), and any other element by anchor name.
 - **Orthogonal & Waypoint Routing**: Supports `straight`, `hv`, `vh`, `manhattan`, and custom `waypoints` routing with optional junction dots.
@@ -64,6 +65,8 @@ python server.py
 
 | Tool | Description |
 | :--- | :--- |
+| `build_circuit` | Build an entire circuit in one batch call (`components`, `connections`, `wires`, `labels`, `save`) and return `warnings` (`unconnected_pins`, `dangling_wires`). |
+| `get_circuit_state` | Return the full JSON state of the active circuit (components, anchors, connections, wires, labels) plus `warnings` for inspection or targeted fixes. |
 | `create_circuit` | Create a new circuit diagram with optional `title` and `fontsize`. |
 | `add_component` | Add any `schemdraw` element with `position` or `at_component`/`at_anchor`, `anchor`, `direction`, `flip`, `reverse`, `length`, `label`, `value`, and screen-space `label_loc`. |
 | `connect_components` | Wire two components by `from_anchor` / `to_anchor` using `straight`, `hv`, `vh`, `manhattan`, or custom `waypoints`, with `wire`, `dot`, `dot_end`, or `dot_both` styles. |

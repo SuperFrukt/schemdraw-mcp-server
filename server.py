@@ -2,19 +2,18 @@
 Schemdraw MCP Server
 
 Electronic circuit diagram drawing server using the Model Context Protocol (MCP).
-Provides tools for creating, editing, and exporting circuit diagrams using schemdraw.
+Provides tools for creating, editing, inspecting, validating, and exporting
+circuit diagrams using schemdraw.
 """
 
 import json
+import math
 import asyncio
-import argparse
-from typing import Any, Sequence
-from pathlib import Path
-import tempfile
 import base64
 from io import BytesIO
+from pathlib import Path
+from typing import Any
 
-import schemdraw
 import schemdraw.elements as elm
 import schemdraw.logic as logic
 import schemdraw.dsp as dsp
@@ -28,21 +27,87 @@ from mcp.types import (
     TextContent,
     ImageContent,
     EmbeddedResource,
-    LoggingLevel
 )
 
-# Global state: current drawing and placed component registry
+# Global state: current drawing, placed components, geometry tracking, and circuit spec
 current_drawing = None
-components = {}  # Component ID -> Element map
-_component_map_cache = None  # Cached schemdraw component class map
+components: dict[str, Any] = {}
+component_types: dict[str, str] = {}
+circuit_state: dict[str, Any] = {
+    "title": "",
+    "fontsize": 9,
+    "components": [],
+    "connections": [],
+    "wires": [],
+    "labels": [],
+}
+wire_segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
+label_points: list[tuple[float, float]] = []
+_component_map_cache = None
+
+NON_TERMINAL_TYPES = {
+    "ground",
+    "gnd",
+    "vdd",
+    "vss",
+    "dot",
+    "label",
+    "line",
+    "gap",
+    "arrow",
+    "currentlabel",
+}
+
+COMPONENT_ALIASES = {
+    "npn": "bjtnpn",
+    "bjt_npn": "bjtnpn",
+    "pnp": "bjtpnp",
+    "bjt_pnp": "bjtpnp",
+    "nmos": "nfet",
+    "mosfet_n": "nfet",
+    "pmos": "pfet",
+    "mosfet_p": "pfet",
+    "voltage_source": "sourcev",
+    "vsource": "sourcev",
+    "current_source": "sourcei",
+    "isource": "sourcei",
+    "ac_source": "sourcesin",
+    "and_gate": "and",
+    "or_gate": "or",
+    "not_gate": "not",
+    "nand_gate": "nand",
+    "nor_gate": "nor",
+    "xor_gate": "xor",
+    "gnd": "ground",
+}
+
+LABEL_LOC_MAP = {
+    "right": {"top": "top", "bottom": "bottom", "left": "left", "right": "right", "center": "center"},
+    "left": {"top": "bottom", "bottom": "top", "left": "right", "right": "left", "center": "center"},
+    "up": {"left": "top", "right": "bottom", "top": "right", "bottom": "left", "center": "center"},
+    "down": {"left": "top", "right": "bottom", "top": "left", "bottom": "right", "center": "center"},
+}
 
 
-def reset_drawing():
-    """Reset the active circuit drawing."""
-    global current_drawing, components
+def reset_drawing(title: str = "", fontsize: float = 9):
+    """Reset the active circuit drawing and all tracked state."""
+    global current_drawing, components, component_types, circuit_state, wire_segments, label_points
     current_drawing = Drawing(show=False)
-    current_drawing.config(fontsize=8)
+    current_drawing.config(fontsize=fontsize)
+    if title:
+        current_drawing.title = title
     components = {}
+    component_types = {}
+    circuit_state = {
+        "title": title,
+        "fontsize": fontsize,
+        "components": [],
+        "connections": [],
+        "wires": [],
+        "labels": [],
+    }
+    wire_segments = []
+    label_points = []
 
 
 def _build_component_map():
@@ -53,7 +118,7 @@ def _build_component_map():
         (dsp, "dsp"),
     ]
     component_map = {}
-    for module, name in modules_to_inspect:
+    for module, _name in modules_to_inspect:
         element_list = [e_name for e_name in dir(module) if e_name[0].isupper()]
         for element_name in element_list:
             element_class = getattr(module, element_name)
@@ -68,32 +133,431 @@ def get_component_class(component_type: str):
     global _component_map_cache
     if _component_map_cache is None:
         _component_map_cache = _build_component_map()
-    
-    key = component_type.lower()
-    aliases = {
-        "npn": "bjtnpn",
-        "bjt_npn": "bjtnpn",
-        "pnp": "bjtpnp",
-        "bjt_pnp": "bjtpnp",
-        "nmos": "nfet",
-        "mosfet_n": "nfet",
-        "pmos": "pfet",
-        "mosfet_p": "pfet",
-        "voltage_source": "sourcev",
-        "vsource": "sourcev",
-        "current_source": "sourcei",
-        "isource": "sourcei",
-        "ac_source": "sourcesin",
-        "and_gate": "and",
-        "or_gate": "or",
-        "not_gate": "not",
-        "nand_gate": "nand",
-        "nor_gate": "nor",
-        "xor_gate": "xor",
-        "gnd": "ground",
-    }
-    key = aliases.get(key, key)
+    key = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
     return _component_map_cache.get(key)
+
+
+def _point_dist(p1: tuple[float, float], p2: tuple[float, float]) -> float:
+    return math.hypot(p1[0] - p2[0], p1[1] - p2[1])
+
+
+def _point_on_segment(
+    px: float,
+    py: float,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    tol: float = 0.08,
+) -> bool:
+    """Return True if point (px, py) lies within tol of segment (x1, y1)-(x2, y2)."""
+    dx = x2 - x1
+    dy = y2 - y1
+    seg_len_sq = dx * dx + dy * dy
+    if seg_len_sq < 1e-12:
+        return math.hypot(px - x1, py - y1) <= tol
+    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg_len_sq))
+    proj_x = x1 + t * dx
+    proj_y = y1 + t * dy
+    return math.hypot(px - proj_x, py - proj_y) <= tol
+
+
+def _get_terminal_anchors(comp: Any, ctype: str) -> list[str]:
+    """Select electrical terminal anchors to check for a component."""
+    if ctype.lower() in NON_TERMINAL_TYPES:
+        return []
+    anchors_dict = getattr(comp, "absanchors", {})
+    keys = set(anchors_dict.keys())
+    if {"in1", "in2", "out"} <= keys:
+        return ["in1", "in2", "out"]
+    if {"base", "collector", "emitter"} <= keys:
+        return ["base", "collector", "emitter"]
+    if {"gate", "drain", "source"} <= keys:
+        return ["gate", "drain", "source"]
+    if {"start", "end"} <= keys:
+        return ["start", "end"]
+    return []
+
+
+def _check_unconnected_pins(tol: float = 0.08) -> dict[str, list]:
+    """Detect unconnected component terminal pins and dangling wire endpoints."""
+    all_anchors: list[tuple[str, str, tuple[float, float]]] = []
+    for cid, comp in components.items():
+        for anc, pt in getattr(comp, "absanchors", {}).items():
+            all_anchors.append((cid, anc, (float(pt[0]), float(pt[1]))))
+
+    unconnected_pins: list[str] = []
+    for cid, comp in components.items():
+        ctype = component_types.get(cid, "")
+        term_anchors = _get_terminal_anchors(comp, ctype)
+        abs_anchors = getattr(comp, "absanchors", {})
+        for anc in term_anchors:
+            raw_pt = abs_anchors[anc]
+            pt = (float(raw_pt[0]), float(raw_pt[1]))
+            connected = False
+
+            # Connected to any anchor on another component
+            for other_cid, _other_anc, other_pt in all_anchors:
+                if other_cid != cid and _point_dist(pt, other_pt) <= tol:
+                    connected = True
+                    break
+
+            # Connected to any wire segment
+            if not connected:
+                for (x1, y1), (x2, y2) in wire_segments:
+                    if _point_on_segment(pt[0], pt[1], x1, y1, x2, y2, tol):
+                        connected = True
+                        break
+
+            # Connected to an explicit port/net label
+            if not connected:
+                for lp in label_points:
+                    if _point_dist(pt, lp) <= tol:
+                        connected = True
+                        break
+
+            if not connected:
+                unconnected_pins.append(f"{cid}.{anc}")
+
+    # Check dangling endpoints on non-zero-length drawn wires
+    dangling_wires: list[list[float]] = []
+    seen_dangling: set[tuple[float, float]] = set()
+    for wire in circuit_state.get("wires", []):
+        raw_pts = wire.get("points", [])
+        if len(raw_pts) < 2:
+            continue
+        pts = [(float(p[0]), float(p[1])) for p in raw_pts]
+        # Skip zero-length dot markers such as [[x, y], [x, y]]
+        if all(_point_dist(pts[0], p) < 1e-6 for p in pts[1:]):
+            continue
+        for ep in (pts[0], pts[-1]):
+            anchored = False
+            for _cid, _anc, apt in all_anchors:
+                if _point_dist(ep, apt) <= tol:
+                    anchored = True
+                    break
+            if not anchored:
+                for lp in label_points:
+                    if _point_dist(ep, lp) <= tol:
+                        anchored = True
+                        break
+            if not anchored:
+                touch_count = 0
+                for (x1, y1), (x2, y2) in wire_segments:
+                    if _point_on_segment(ep[0], ep[1], x1, y1, x2, y2, tol):
+                        touch_count += 1
+                        if touch_count >= 2:
+                            anchored = True
+                            break
+            if not anchored:
+                rounded = (round(ep[0], 2), round(ep[1], 2))
+                if rounded not in seen_dangling:
+                    seen_dangling.add(rounded)
+                    dangling_wires.append([rounded[0], rounded[1]])
+
+    return {
+        "unconnected_pins": sorted(set(unconnected_pins)),
+        "dangling_wires": dangling_wires,
+    }
+
+
+def _ensure_drawing():
+    if current_drawing is None:
+        reset_drawing()
+
+
+def _do_create_circuit(title: str = "", fontsize: float = 9) -> str:
+    reset_drawing(title=title, fontsize=fontsize)
+    return f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize})"
+
+
+def _do_add_component(arguments: dict[str, Any]) -> str:
+    _ensure_drawing()
+
+    component_type = arguments.get("component_type") or arguments.get("type")
+    component_id = arguments.get("component_id") or arguments.get("id")
+    if not component_type or not component_id:
+        raise ValueError("add_component requires component_type (or type) and component_id (or id)")
+
+    ComponentClass = get_component_class(component_type)
+    if ComponentClass is None:
+        raise ValueError(f"Unknown component type: {component_type}")
+
+    elem = ComponentClass()
+
+    direction = arguments.get("direction", "right")
+    direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
+    dir_fn = getattr(elem, direction_map.get(direction, "right"), None)
+    length = arguments.get("length")
+    if callable(dir_fn):
+        elem = dir_fn(length) if length is not None else dir_fn()
+    elif length is not None and hasattr(elem, "length"):
+        elem = elem.length(length)
+
+    if arguments.get("flip") and hasattr(elem, "flip"):
+        elem = elem.flip()
+    if arguments.get("reverse") and hasattr(elem, "reverse"):
+        elem = elem.reverse()
+
+    self_anchor = arguments.get("anchor")
+    if self_anchor and hasattr(elem, "anchor"):
+        elem = elem.anchor(self_anchor)
+
+    at_comp_id = arguments.get("at_component")
+    at_anchor = arguments.get("at_anchor")
+    position = arguments.get("position")
+    resolved_pos: list[float] | None = None
+    if at_comp_id and at_comp_id in components:
+        ref_comp = components[at_comp_id]
+        if at_anchor and at_anchor in ref_comp.absanchors:
+            pt = ref_comp.absanchors[at_anchor]
+        elif hasattr(ref_comp, "end"):
+            pt = ref_comp.end
+        elif hasattr(ref_comp, "center"):
+            pt = ref_comp.center
+        else:
+            pt = (0.0, 0.0)
+        elem = elem.at(pt)
+        resolved_pos = [round(float(pt[0]), 3), round(float(pt[1]), 3)]
+    elif position and len(position) >= 2:
+        pt = (float(position[0]), float(position[1]))
+        elem = elem.at(pt)
+        resolved_pos = [round(pt[0], 3), round(pt[1], 3)]
+    elif len(components) == 0:
+        elem = elem.at((0.0, 0.0))
+        resolved_pos = [0.0, 0.0]
+    else:
+        last_component = list(components.values())[-1]
+        if "end" in getattr(last_component, "absanchors", {}):
+            pt = last_component.absanchors["end"]
+            elem = elem.at(pt)
+            resolved_pos = [round(float(pt[0]), 3), round(float(pt[1]), 3)]
+        elif hasattr(last_component, "end"):
+            pt = last_component.end
+            elem = elem.at(pt)
+            resolved_pos = [round(float(pt[0]), 3), round(float(pt[1]), 3)]
+
+    label = arguments.get("label")
+    value = arguments.get("value")
+    label_loc = arguments.get("label_loc")
+    if label_loc:
+        mapped_loc = LABEL_LOC_MAP.get(direction, {}).get(label_loc, label_loc)
+        lbl_kwargs = {"loc": mapped_loc}
+    else:
+        lbl_kwargs = {}
+    if label and value:
+        elem = elem.label(f"{label}\n{value}", **lbl_kwargs)
+    elif label:
+        elem = elem.label(label, **lbl_kwargs)
+    elif value:
+        elem = elem.label(value, **lbl_kwargs)
+
+    component = current_drawing.add(elem)
+    components[component_id] = component
+    component_types[component_id] = component_type
+
+    spec: dict[str, Any] = {
+        "id": component_id,
+        "type": component_type,
+        "direction": direction,
+        "position": resolved_pos,
+    }
+    for opt_key in ("label", "value", "label_loc", "anchor", "at_component", "at_anchor", "flip", "reverse", "length"):
+        if arguments.get(opt_key) is not None:
+            spec[opt_key] = arguments[opt_key]
+    circuit_state["components"].append(spec)
+
+    anchor_names = sorted(list(getattr(component, "absanchors", {}).keys()))[:12]
+    return f"Added '{component_id}' ({component_type}); anchors={anchor_names}"
+
+
+def _resolve_anchor_point(
+    anchors_dict: dict[str, Any],
+    req: str | None,
+    fallbacks: list[str],
+) -> tuple[tuple[float, float], str]:
+    if req:
+        if req in anchors_dict:
+            pt = anchors_dict[req]
+            return (float(pt[0]), float(pt[1])), req
+        raise KeyError(f"Anchor '{req}' not found. Available: {sorted(anchors_dict.keys())}")
+    for fb in fallbacks:
+        if fb in anchors_dict:
+            pt = anchors_dict[fb]
+            return (float(pt[0]), float(pt[1])), fb
+    if anchors_dict:
+        first = next(iter(anchors_dict))
+        pt = anchors_dict[first]
+        return (float(pt[0]), float(pt[1])), first
+    raise KeyError("Component has no anchors")
+
+
+def _do_connect_components(arguments: dict[str, Any]) -> str:
+    if current_drawing is None:
+        raise ValueError("No circuit created")
+
+    from_id = arguments.get("from_component") or arguments.get("from")
+    to_id = arguments.get("to_component") or arguments.get("to")
+    if not from_id or not to_id:
+        raise ValueError("connect_components requires from_component (or from) and to_component (or to)")
+
+    connection_type = arguments.get("connection_type") or arguments.get("type") or "wire"
+    route = arguments.get("route", "straight")
+    waypoints = arguments.get("waypoints") or []
+    dashed = bool(arguments.get("dashed", False))
+
+    if from_id not in components:
+        raise ValueError(f"Component '{from_id}' not found")
+    if to_id not in components:
+        raise ValueError(f"Component '{to_id}' not found")
+
+    from_anchors = getattr(components[from_id], "absanchors", {})
+    to_anchors = getattr(components[to_id], "absanchors", {})
+
+    p_from, used_from = _resolve_anchor_point(
+        from_anchors,
+        arguments.get("from_anchor"),
+        ["end", "out", "collector", "drain", "center", "start"],
+    )
+    p_to, used_to = _resolve_anchor_point(
+        to_anchors,
+        arguments.get("to_anchor"),
+        ["start", "in2", "in1", "base", "gate", "center", "end"],
+    )
+
+    pts = [p_from]
+    if waypoints:
+        for wp in waypoints:
+            pts.append((float(wp[0]), float(wp[1])))
+    elif route == "hv":
+        pts.append((p_to[0], p_from[1]))
+    elif route == "vh":
+        pts.append((p_from[0], p_to[1]))
+    elif route == "manhattan":
+        if abs(p_from[0] - p_to[0]) > 1e-6 and abs(p_from[1] - p_to[1]) > 1e-6:
+            mid_x = (p_from[0] + p_to[0]) / 2.0
+            pts.append((mid_x, p_from[1]))
+            pts.append((mid_x, p_to[1]))
+    pts.append(p_to)
+
+    ls = "--" if dashed else "-"
+    seg_count = 0
+    for i in range(len(pts) - 1):
+        if abs(pts[i][0] - pts[i + 1][0]) > 1e-6 or abs(pts[i][1] - pts[i + 1][1]) > 1e-6:
+            current_drawing.add(elm.Line(ls=ls).at(pts[i]).to(pts[i + 1]))
+            wire_segments.append((pts[i], pts[i + 1]))
+            seg_count += 1
+
+    if connection_type in ("dot", "dot_both"):
+        current_drawing.add(elm.Dot().at(p_from))
+    if connection_type in ("dot_end", "dot_both"):
+        current_drawing.add(elm.Dot().at(p_to))
+
+    conn_spec: dict[str, Any] = {
+        "from": from_id,
+        "from_anchor": used_from,
+        "to": to_id,
+        "to_anchor": used_to,
+        "connection_type": connection_type,
+        "route": route,
+    }
+    if waypoints:
+        conn_spec["waypoints"] = waypoints
+    if dashed:
+        conn_spec["dashed"] = True
+    circuit_state["connections"].append(conn_spec)
+
+    return f"Connected '{from_id}.{used_from}' -> '{to_id}.{used_to}' ({seg_count} segments)"
+
+
+def _do_draw_wire(arguments: dict[str, Any]) -> str:
+    _ensure_drawing()
+    raw_pts = arguments["points"]
+    if len(raw_pts) < 2:
+        raise ValueError("Need at least 2 points")
+    dashed = bool(arguments.get("dashed", False))
+    ls = "--" if dashed else "-"
+    pts = [(float(p[0]), float(p[1])) for p in raw_pts]
+    seg_count = 0
+    for i in range(len(pts) - 1):
+        current_drawing.add(elm.Line(ls=ls).at(pts[i]).to(pts[i + 1]))
+        if _point_dist(pts[i], pts[i + 1]) > 1e-6:
+            wire_segments.append((pts[i], pts[i + 1]))
+            seg_count += 1
+    if arguments.get("dot_start"):
+        current_drawing.add(elm.Dot().at(pts[0]))
+    if arguments.get("dot_end"):
+        current_drawing.add(elm.Dot().at(pts[-1]))
+
+    wire_spec: dict[str, Any] = {
+        "points": [[round(p[0], 3), round(p[1], 3)] for p in pts],
+    }
+    for opt_key in ("dot_start", "dot_end", "dashed"):
+        if arguments.get(opt_key):
+            wire_spec[opt_key] = True
+    circuit_state["wires"].append(wire_spec)
+
+    return f"Drew wire with {seg_count} segments"
+
+
+def _do_add_label(arguments: dict[str, Any]) -> str:
+    _ensure_drawing()
+    text = arguments["text"]
+    loc = arguments.get("loc", "top")
+    pos = arguments.get("position")
+    comp_id = arguments.get("component_id")
+    anc = arguments.get("anchor")
+    if comp_id and comp_id in components:
+        anchors = getattr(components[comp_id], "absanchors", {})
+        if anc and anc in anchors:
+            raw_pt = anchors[anc]
+        else:
+            raw_pt = next(iter(anchors.values()))
+        pt = (float(raw_pt[0]), float(raw_pt[1]))
+    elif pos and len(pos) >= 2:
+        pt = (float(pos[0]), float(pos[1]))
+    else:
+        pt = (0.0, 0.0)
+    current_drawing.add(elm.Label().at(pt).label(text, loc=loc))
+    label_points.append(pt)
+
+    lbl_spec: dict[str, Any] = {
+        "text": text,
+        "position": [round(pt[0], 3), round(pt[1], 3)],
+        "loc": loc,
+    }
+    if comp_id:
+        lbl_spec["component_id"] = comp_id
+    if anc:
+        lbl_spec["anchor"] = anc
+    circuit_state["labels"].append(lbl_spec)
+
+    return f"Added label '{text}' at {pt}"
+
+
+def _do_save_circuit(arguments: dict[str, Any]) -> Path:
+    if current_drawing is None:
+        raise ValueError("No circuit created")
+
+    filename = arguments["filename"]
+    format_type = arguments.get("format", "svg")
+    dpi = arguments.get("dpi", 150)
+
+    if not filename.endswith(f".{format_type}"):
+        filename = f"{filename}.{format_type}"
+
+    filepath = Path(filename).resolve()
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+
+    if len(components) == 0:
+        current_drawing.add(elm.Dot().at((0, 0)))
+
+    save_args: dict[str, Any] = {"transparent": False}
+    if format_type in ["png", "pdf"]:
+        save_args["dpi"] = dpi
+
+    current_drawing.save(str(filepath), **save_args)
+    return filepath
 
 
 # Initialize MCP server
@@ -132,26 +596,77 @@ async def handle_list_tools() -> list[Tool]:
     """List available MCP tools."""
     return [
         Tool(
+            name="build_circuit",
+            description="Build an entire circuit in one batch call (components, connections, wires, labels, optional save) and automatically report unconnected_pins and dangling_wires",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Optional circuit title"},
+                    "fontsize": {"type": "number", "description": "Optional base font size (default: 9)"},
+                    "components": {
+                        "type": "array",
+                        "description": "List of component specs (same fields as add_component; accepts type/id aliases)",
+                        "items": {"type": "object"},
+                    },
+                    "connections": {
+                        "type": "array",
+                        "description": "List of connection specs (same fields as connect_components; accepts from/to/type aliases)",
+                        "items": {"type": "object"},
+                    },
+                    "wires": {
+                        "type": "array",
+                        "description": "List of wire specs (same fields as draw_wire)",
+                        "items": {"type": "object"},
+                    },
+                    "labels": {
+                        "type": "array",
+                        "description": "List of label specs (same fields as add_label)",
+                        "items": {"type": "object"},
+                    },
+                    "save": {
+                        "type": "array",
+                        "description": "Optional list of output files [{filename, format, dpi}]",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "filename": {"type": "string"},
+                                "format": {"type": "string", "enum": ["png", "svg", "pdf"]},
+                                "dpi": {"type": "number"},
+                            },
+                            "required": ["filename"],
+                        },
+                    },
+                },
+            },
+        ),
+        Tool(
+            name="get_circuit_state",
+            description="Return the full JSON state of the active circuit (components, anchors, connections, wires, labels) plus warnings for unconnected_pins and dangling_wires for inspection or targeted fixes",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "include_anchors": {
+                        "type": "boolean",
+                        "description": "Include rounded [x, y] anchor coordinates for every component (default: true)",
+                    }
+                },
+            },
+        ),
+        Tool(
             name="create_circuit",
             description="Create a new empty circuit diagram",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "title": {
-                        "type": "string",
-                        "description": "Optional circuit title"
-                    },
-                    "fontsize": {
-                        "type": "number",
-                        "description": "Optional base font size (default: 9)"
-                    },
+                    "title": {"type": "string", "description": "Optional circuit title"},
+                    "fontsize": {"type": "number", "description": "Optional base font size (default: 9)"},
                     "size": {
                         "type": "array",
                         "items": {"type": "number"},
-                        "description": "Optional circuit size [width, height]"
-                    }
-                }
-            }
+                        "description": "Optional circuit size [width, height]",
+                    },
+                },
+            },
         ),
         Tool(
             name="add_component",
@@ -161,61 +676,43 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {
                     "component_type": {
                         "type": "string",
-                        "description": "Component type from schemdraw (e.g. resistor, capacitor, inductor, opamp, bjt_npn, mosfet_n, diode, led, sourcev, ground, vdd, dot, line)"
+                        "description": "Component type from schemdraw (e.g. resistor, capacitor, inductor, opamp, bjt_npn, mosfet_n, diode, led, sourcev, ground, vdd, dot, line)",
                     },
-                    "component_id": {
-                        "type": "string",
-                        "description": "Unique identifier for the component"
-                    },
-                    "label": {
-                        "type": "string",
-                        "description": "Component label (optional, no length limit)"
-                    },
-                    "value": {
-                        "type": "string",
-                        "description": "Component value (optional, shown alongside label)"
-                    },
+                    "component_id": {"type": "string", "description": "Unique identifier for the component"},
+                    "label": {"type": "string", "description": "Component label (optional, no length limit)"},
+                    "value": {"type": "string", "description": "Component value (optional, shown alongside label)"},
                     "label_loc": {
                         "type": "string",
-                        "description": "Label placement: top, bottom, left, right, center (optional)"
+                        "description": "Screen-space label placement: top, bottom, left, right, center (optional)",
                     },
                     "position": {
                         "type": "array",
                         "items": {"type": "number"},
-                        "description": "Absolute position [x, y] (optional)"
+                        "description": "Absolute position [x, y] (optional)",
                     },
                     "at_component": {
                         "type": "string",
-                        "description": "Place relative to an existing component ID (optional)"
+                        "description": "Place relative to an existing component ID (optional)",
                     },
                     "at_anchor": {
                         "type": "string",
-                        "description": "Anchor on at_component to attach to (e.g. end, out, collector, emitter, in1, in2)"
+                        "description": "Anchor on at_component to attach to (e.g. end, out, collector, emitter, in1, in2)",
                     },
                     "anchor": {
                         "type": "string",
-                        "description": "Anchor on THIS component to align to position/at_component (e.g. in2, base, start)"
+                        "description": "Anchor on THIS component to align to position/at_component (e.g. in2, base, start)",
                     },
                     "direction": {
                         "type": "string",
                         "enum": ["right", "left", "up", "down"],
-                        "description": "Component orientation (default: right)"
+                        "description": "Component orientation (default: right)",
                     },
-                    "flip": {
-                        "type": "boolean",
-                        "description": "Flip component (e.g. opamp so '+' is on top)"
-                    },
-                    "reverse": {
-                        "type": "boolean",
-                        "description": "Reverse component polarity/orientation"
-                    },
-                    "length": {
-                        "type": "number",
-                        "description": "Optional explicit length (e.g. for lines/resistors)"
-                    }
+                    "flip": {"type": "boolean", "description": "Flip component (e.g. opamp so '+' is on top)"},
+                    "reverse": {"type": "boolean", "description": "Reverse component polarity/orientation"},
+                    "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
-                "required": ["component_type", "component_id"]
-            }
+                "required": ["component_type", "component_id"],
+            },
         ),
         Tool(
             name="connect_components",
@@ -223,61 +720,44 @@ async def handle_list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "from_component": {
-                        "type": "string",
-                        "description": "Source component ID"
-                    },
-                    "to_component": {
-                        "type": "string",
-                        "description": "Target component ID"
-                    },
+                    "from_component": {"type": "string", "description": "Source component ID"},
+                    "to_component": {"type": "string", "description": "Target component ID"},
                     "from_anchor": {
                         "type": "string",
-                        "description": "Anchor on source component (e.g. end, out, collector, in1, in2, center). Auto-selected if omitted."
+                        "description": "Anchor on source component (e.g. end, out, collector, in1, in2, center). Auto-selected if omitted.",
                     },
                     "to_anchor": {
                         "type": "string",
-                        "description": "Anchor on target component (e.g. start, in1, in2, base, gate, center). Auto-selected if omitted."
+                        "description": "Anchor on target component (e.g. start, in1, in2, base, gate, center). Auto-selected if omitted.",
                     },
                     "connection_type": {
                         "type": "string",
                         "enum": ["wire", "dot", "dot_end", "dot_both"],
-                        "description": "Connection style (default: wire)"
+                        "description": "Connection style (default: wire)",
                     },
                     "route": {
                         "type": "string",
                         "enum": ["straight", "hv", "vh", "manhattan"],
-                        "description": "Wire routing mode: straight, hv (horiz-then-vert), vh (vert-then-horiz), manhattan (default: straight)"
+                        "description": "Wire routing mode: straight, hv (horiz-then-vert), vh (vert-then-horiz), manhattan (default: straight)",
                     },
                     "waypoints": {
                         "type": "array",
-                        "items": {
-                            "type": "array",
-                            "items": {"type": "number"}
-                        },
-                        "description": "Optional intermediate [x, y] points for clean routing around components"
+                        "items": {"type": "array", "items": {"type": "number"}},
+                        "description": "Optional intermediate [x, y] points for clean routing around components",
                     },
-                    "dashed": {
-                        "type": "boolean",
-                        "description": "Draw dashed wire (optional)"
-                    }
+                    "dashed": {"type": "boolean", "description": "Draw dashed wire (optional)"},
                 },
-                "required": ["from_component", "to_component"]
-            }
+                "required": ["from_component", "to_component"],
+            },
         ),
         Tool(
             name="get_component_anchors",
             description="Get exact [x, y] coordinates of all anchors on a placed component",
             inputSchema={
                 "type": "object",
-                "properties": {
-                    "component_id": {
-                        "type": "string",
-                        "description": "Component ID to inspect"
-                    }
-                },
-                "required": ["component_id"]
-            }
+                "properties": {"component_id": {"type": "string", "description": "Component ID to inspect"}},
+                "required": ["component_id"],
+            },
         ),
         Tool(
             name="draw_wire",
@@ -287,18 +767,15 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {
                     "points": {
                         "type": "array",
-                        "items": {
-                            "type": "array",
-                            "items": {"type": "number"}
-                        },
-                        "description": "List of [x, y] points"
+                        "items": {"type": "array", "items": {"type": "number"}},
+                        "description": "List of [x, y] points",
                     },
                     "dot_start": {"type": "boolean"},
                     "dot_end": {"type": "boolean"},
-                    "dashed": {"type": "boolean"}
+                    "dashed": {"type": "boolean"},
                 },
-                "required": ["points"]
-            }
+                "required": ["points"],
+            },
         ),
         Tool(
             name="add_label",
@@ -307,16 +784,13 @@ async def handle_list_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "text": {"type": "string"},
-                    "position": {
-                        "type": "array",
-                        "items": {"type": "number"}
-                    },
+                    "position": {"type": "array", "items": {"type": "number"}},
                     "component_id": {"type": "string"},
                     "anchor": {"type": "string"},
-                    "loc": {"type": "string", "description": "top, bottom, left, right, center"}
+                    "loc": {"type": "string", "description": "top, bottom, left, right, center"},
                 },
-                "required": ["text"]
-            }
+                "required": ["text"],
+            },
         ),
         Tool(
             name="save_circuit",
@@ -324,38 +798,26 @@ async def handle_list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "filename": {
-                        "type": "string",
-                        "description": "Output file path"
-                    },
+                    "filename": {"type": "string", "description": "Output file path"},
                     "format": {
                         "type": "string",
                         "enum": ["png", "svg", "pdf"],
-                        "description": "Output format (default: svg)"
+                        "description": "Output format (default: svg)",
                     },
-                    "dpi": {
-                        "type": "number",
-                        "description": "DPI setting for PNG/PDF output (default: 150)"
-                    }
+                    "dpi": {"type": "number", "description": "DPI setting for PNG/PDF output (default: 150)"},
                 },
-                "required": ["filename"]
-            }
+                "required": ["filename"],
+            },
         ),
         Tool(
             name="get_circuit_info",
             description="Get summary information about the current circuit diagram",
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
+            inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="list_available_components",
             description="List all available component types from schemdraw",
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
+            inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="add_spacer",
@@ -363,25 +825,19 @@ async def handle_list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "length": {
-                        "type": "number",
-                        "description": "Spacer length (default: 1.0)"
-                    },
+                    "length": {"type": "number", "description": "Spacer length (default: 1.0)"},
                     "direction": {
                         "type": "string",
                         "enum": ["right", "left", "up", "down"],
-                        "description": "Spacer direction (default: right)"
-                    }
-                }
-            }
+                        "description": "Spacer direction (default: right)",
+                    },
+                },
+            },
         ),
         Tool(
             name="optimize_layout",
             description="Optimize font sizing to reduce label overlap",
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
+            inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="create_loop_circuit",
@@ -397,198 +853,109 @@ async def handle_list_tools() -> list[Tool]:
                                 "type": {"type": "string"},
                                 "id": {"type": "string"},
                                 "label": {"type": "string"},
-                                "value": {"type": "string"}
+                                "value": {"type": "string"},
                             },
-                            "required": ["type", "id"]
+                            "required": ["type", "id"],
                         },
-                        "description": "List of components to place in the loop"
+                        "description": "List of components to place in the loop",
                     },
                     "size": {
                         "type": "number",
-                        "description": "Side length of the rectangular loop (default: 3)"
-                    }
+                        "description": "Side length of the rectangular loop (default: 3)",
+                    },
                 },
-                "required": ["components"]
-            }
-        )
+                "required": ["components"],
+            },
+        ),
     ]
 
 
 @server.call_tool()
-async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent | ImageContent | EmbeddedResource]:
+async def handle_call_tool(
+    name: str,
+    arguments: dict[str, Any] | None,
+) -> list[TextContent | ImageContent | EmbeddedResource]:
     """Handle incoming MCP tool calls."""
-    global current_drawing, components
-    
     if arguments is None:
         arguments = {}
-    
+
     try:
-        if name == "create_circuit":
-            current_drawing = Drawing(show=False)
-            fontsize = arguments.get("fontsize", 9)
-            current_drawing.config(fontsize=fontsize)
-            components = {}
-            title = arguments.get("title", "")
-            if title:
-                current_drawing.title = title
-            return [TextContent(type="text", text=f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize})")]
-        
+        if name == "build_circuit":
+            _do_create_circuit(
+                title=arguments.get("title", ""),
+                fontsize=arguments.get("fontsize", 9),
+            )
+            comp_list = arguments.get("components") or []
+            conn_list = arguments.get("connections") or []
+            wire_list = arguments.get("wires") or []
+            lbl_list = arguments.get("labels") or []
+            save_list = arguments.get("save") or []
+
+            for c in comp_list:
+                _do_add_component(c)
+            for conn in conn_list:
+                _do_connect_components(conn)
+            for w in wire_list:
+                _do_draw_wire(w)
+            for lbl in lbl_list:
+                _do_add_label(lbl)
+
+            saved_files: list[str] = []
+            for s in save_list:
+                saved_files.append(str(_do_save_circuit(s)))
+
+            warnings = _check_unconnected_pins()
+            result = {
+                "status": "ok",
+                "components_count": len(components),
+                "connections_count": len(conn_list),
+                "wires_count": len(wire_list),
+                "labels_count": len(lbl_list),
+                "saved_files": saved_files,
+                "warnings": warnings,
+            }
+            return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+
+        elif name == "get_circuit_state":
+            if current_drawing is None:
+                return [TextContent(type="text", text=json.dumps({"status": "empty", "warnings": {"unconnected_pins": [], "dangling_wires": []}}))]
+
+            include_anchors = arguments.get("include_anchors", True)
+            comp_entries = []
+            for spec in circuit_state["components"]:
+                entry = dict(spec)
+                if include_anchors and spec["id"] in components:
+                    raw_anchors = getattr(components[spec["id"]], "absanchors", {})
+                    entry["anchors"] = {
+                        k: [round(float(v[0]), 3), round(float(v[1]), 3)]
+                        for k, v in raw_anchors.items()
+                    }
+                comp_entries.append(entry)
+
+            state = {
+                "title": circuit_state["title"],
+                "fontsize": circuit_state["fontsize"],
+                "components": comp_entries,
+                "connections": circuit_state["connections"],
+                "wires": circuit_state["wires"],
+                "labels": circuit_state["labels"],
+                "warnings": _check_unconnected_pins(),
+            }
+            return [TextContent(type="text", text=json.dumps(state, ensure_ascii=False))]
+
+        elif name == "create_circuit":
+            msg = _do_create_circuit(
+                title=arguments.get("title", ""),
+                fontsize=arguments.get("fontsize", 9),
+            )
+            return [TextContent(type="text", text=msg)]
+
         elif name == "add_component":
-            if current_drawing is None:
-                current_drawing = Drawing(show=False)
-                current_drawing.config(fontsize=9)
-            
-            component_type = arguments["component_type"]
-            component_id = arguments["component_id"]
-            
-            ComponentClass = get_component_class(component_type)
-            if ComponentClass is None:
-                return [TextContent(type="text", text=f"Unknown component type: {component_type}")]
-            
-            # Instantiate element cleanly using builder methods for max schemdraw compatibility
-            elem = ComponentClass()
-            
-            direction = arguments.get("direction", "right")
-            direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
-            dir_fn = getattr(elem, direction_map.get(direction, "right"), None)
-            if callable(dir_fn):
-                length = arguments.get("length")
-                if length is not None:
-                    elem = dir_fn(length)
-                else:
-                    elem = dir_fn()
-            elif arguments.get("length") is not None and hasattr(elem, "length"):
-                elem = elem.length(arguments["length"])
-            
-            if arguments.get("flip") and hasattr(elem, "flip"):
-                elem = elem.flip()
-            if arguments.get("reverse") and hasattr(elem, "reverse"):
-                elem = elem.reverse()
-            
-            # Anchor on THIS element
-            self_anchor = arguments.get("anchor")
-            if self_anchor and hasattr(elem, "anchor"):
-                elem = elem.anchor(self_anchor)
-            
-            # Position resolution: at_component+at_anchor > explicit position > chain from previous
-            at_comp_id = arguments.get("at_component")
-            at_anchor = arguments.get("at_anchor")
-            position = arguments.get("position")
-            if at_comp_id and at_comp_id in components:
-                ref_comp = components[at_comp_id]
-                if at_anchor and at_anchor in ref_comp.anchors:
-                    pt = ref_comp.absanchors[at_anchor]
-                elif hasattr(ref_comp, "end"):
-                    pt = ref_comp.end
-                elif hasattr(ref_comp, "center"):
-                    pt = ref_comp.center
-                else:
-                    pt = (0, 0)
-                elem = elem.at(pt)
-            elif position and len(position) >= 2:
-                elem = elem.at((position[0], position[1]))
-            elif len(components) == 0:
-                elem = elem.at((0, 0))
-            else:
-                last_component = list(components.values())[-1]
-                if "end" in getattr(last_component, "absanchors", {}):
-                    elem = elem.at(last_component.absanchors["end"])
-                elif hasattr(last_component, "end"):
-                    elem = elem.at(last_component.end)
-            
-            # Labels (no truncation!) with screen-space label_loc mapping
-            label = arguments.get("label")
-            value = arguments.get("value")
-            label_loc = arguments.get("label_loc")
-            if label_loc:
-                # Map screen-space directions to schemdraw's element-rotated loc
-                loc_map = {
-                    "right": {"top": "top", "bottom": "bottom", "left": "left", "right": "right", "center": "center"},
-                    "left": {"top": "bottom", "bottom": "top", "left": "right", "right": "left", "center": "center"},
-                    "up": {"left": "top", "right": "bottom", "top": "right", "bottom": "left", "center": "center"},
-                    "down": {"left": "top", "right": "bottom", "top": "left", "bottom": "right", "center": "center"},
-                }
-                mapped_loc = loc_map.get(direction, {}).get(label_loc, label_loc)
-                lbl_kwargs = {"loc": mapped_loc}
-            else:
-                lbl_kwargs = {}
-            if label and value:
-                elem = elem.label(f"{label}\n{value}", **lbl_kwargs)
-            elif label:
-                elem = elem.label(label, **lbl_kwargs)
-            elif value:
-                elem = elem.label(value, **lbl_kwargs)
-            
-            component = current_drawing.add(elem)
-            components[component_id] = component
-            anchor_names = sorted(list(getattr(component, "absanchors", {}).keys()))[:12]
-            return [TextContent(type="text", text=f"Added '{component_id}' ({component_type}); anchors={anchor_names}")]
-        
+            return [TextContent(type="text", text=_do_add_component(arguments))]
+
         elif name == "connect_components":
-            if current_drawing is None:
-                return [TextContent(type="text", text="No circuit created")]
-            
-            from_id = arguments["from_component"]
-            to_id = arguments["to_component"]
-            connection_type = arguments.get("connection_type", "wire")
-            route = arguments.get("route", "straight")
-            waypoints = arguments.get("waypoints") or []
-            dashed = bool(arguments.get("dashed", False))
-            
-            if from_id not in components:
-                return [TextContent(type="text", text=f"Component '{from_id}' not found")]
-            if to_id not in components:
-                return [TextContent(type="text", text=f"Component '{to_id}' not found")]
-            
-            from_comp = components[from_id]
-            to_comp = components[to_id]
-            from_anchors = getattr(from_comp, "absanchors", {})
-            to_anchors = getattr(to_comp, "absanchors", {})
-            
-            def resolve_pt(comp, anchors_dict, req, fallbacks):
-                if req:
-                    if req in anchors_dict:
-                        return tuple(anchors_dict[req]), req
-                    raise KeyError(f"Anchor '{req}' not found. Available: {sorted(anchors_dict.keys())}")
-                for fb in fallbacks:
-                    if fb in anchors_dict:
-                        return tuple(anchors_dict[fb]), fb
-                if anchors_dict:
-                    first = next(iter(anchors_dict))
-                    return tuple(anchors_dict[first]), first
-                raise KeyError("Component has no anchors")
-            
-            p_from, used_from = resolve_pt(from_comp, from_anchors, arguments.get("from_anchor"), ["end", "out", "collector", "drain", "center", "start"])
-            p_to, used_to = resolve_pt(to_comp, to_anchors, arguments.get("to_anchor"), ["start", "in2", "in1", "base", "gate", "center", "end"])
-            
-            pts = [p_from]
-            if waypoints:
-                for wp in waypoints:
-                    pts.append((float(wp[0]), float(wp[1])))
-            elif route == "hv":
-                pts.append((p_to[0], p_from[1]))
-            elif route == "vh":
-                pts.append((p_from[0], p_to[1]))
-            elif route == "manhattan":
-                if abs(p_from[0] - p_to[0]) > 1e-6 and abs(p_from[1] - p_to[1]) > 1e-6:
-                    mid_x = (p_from[0] + p_to[0]) / 2.0
-                    pts.append((mid_x, p_from[1]))
-                    pts.append((mid_x, p_to[1]))
-            pts.append(p_to)
-            
-            ls = "--" if dashed else "-"
-            for i in range(len(pts) - 1):
-                if abs(pts[i][0] - pts[i + 1][0]) > 1e-6 or abs(pts[i][1] - pts[i + 1][1]) > 1e-6:
-                    line = elm.Line(ls=ls).at(pts[i]).to(pts[i + 1])
-                    current_drawing.add(line)
-            
-            if connection_type in ("dot", "dot_both"):
-                current_drawing.add(elm.Dot().at(p_from))
-            if connection_type in ("dot_end", "dot_both"):
-                current_drawing.add(elm.Dot().at(p_to))
-            
-            return [TextContent(type="text", text=f"Connected '{from_id}.{used_from}' -> '{to_id}.{used_to}' ({len(pts) - 1} segments)")]
-        
+            return [TextContent(type="text", text=_do_connect_components(arguments))]
+
         elif name == "get_component_anchors":
             comp_id = arguments["component_id"]
             if comp_id not in components:
@@ -596,223 +963,136 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[
             anchors = getattr(components[comp_id], "absanchors", {})
             formatted = {k: [round(float(v[0]), 3), round(float(v[1]), 3)] for k, v in anchors.items()}
             return [TextContent(type="text", text=json.dumps(formatted, ensure_ascii=False))]
-        
+
         elif name == "draw_wire":
-            if current_drawing is None:
-                current_drawing = Drawing(show=False)
-            raw_pts = arguments["points"]
-            if len(raw_pts) < 2:
-                return [TextContent(type="text", text="Need at least 2 points")]
-            ls = "--" if arguments.get("dashed") else "-"
-            pts = [(float(p[0]), float(p[1])) for p in raw_pts]
-            for i in range(len(pts) - 1):
-                current_drawing.add(elm.Line(ls=ls).at(pts[i]).to(pts[i + 1]))
-            if arguments.get("dot_start"):
-                current_drawing.add(elm.Dot().at(pts[0]))
-            if arguments.get("dot_end"):
-                current_drawing.add(elm.Dot().at(pts[-1]))
-            return [TextContent(type="text", text=f"Drew wire with {len(pts) - 1} segments")]
-        
+            return [TextContent(type="text", text=_do_draw_wire(arguments))]
+
         elif name == "add_label":
-            if current_drawing is None:
-                current_drawing = Drawing(show=False)
-            text = arguments["text"]
-            loc = arguments.get("loc", "top")
-            pos = arguments.get("position")
-            comp_id = arguments.get("component_id")
-            anc = arguments.get("anchor")
-            if comp_id and comp_id in components:
-                anchors = getattr(components[comp_id], "absanchors", {})
-                if anc and anc in anchors:
-                    pt = tuple(anchors[anc])
-                else:
-                    pt = tuple(next(iter(anchors.values())))
-            elif pos and len(pos) >= 2:
-                pt = (float(pos[0]), float(pos[1]))
-            else:
-                pt = (0, 0)
-            current_drawing.add(elm.Label().at(pt).label(text, loc=loc))
-            return [TextContent(type="text", text=f"Added label '{text}' at {pt}")]
-        
+            return [TextContent(type="text", text=_do_add_label(arguments))]
+
         elif name == "save_circuit":
-            if current_drawing is None:
-                return [TextContent(type="text", text="No circuit created")]
-            
-            filename = arguments["filename"]
-            format_type = arguments.get("format", "svg")
-            dpi = arguments.get("dpi", 150)
-            
-            # Ensure output filename has the requested extension
-            if not filename.endswith(f".{format_type}"):
-                filename = f"{filename}.{format_type}"
-            
-            filepath = Path(filename).resolve()
-            
-            try:
-                if len(components) == 0:
-                    current_drawing.add(elm.Dot().at((0, 0)))
-                
-                save_args = {
-                    "transparent": False,
-                    "dpi": dpi
-                }
-                
-                # Apply DPI only for raster/PDF output; SVG is vector
-                if format_type in ["png", "pdf"]:
-                    save_args["dpi"] = dpi
-                elif format_type == "svg":
-                    save_args.pop("dpi", None)
-                
-                current_drawing.save(str(filepath), **save_args)
-                return [TextContent(type="text", text=f"Saved circuit to '{filepath}'")]
-            except Exception as e:
-                return [TextContent(type="text", text=f"Save error: {str(e)}")]
-        
+            filepath = _do_save_circuit(arguments)
+            return [TextContent(type="text", text=f"Saved circuit to '{filepath}'")]
+
         elif name == "get_circuit_info":
             if current_drawing is None:
                 return [TextContent(type="text", text="No circuit created")]
-            
-            info = {
-                "components_count": len(components),
-                "component_ids": list(components.keys()),
-                "drawing_title": getattr(current_drawing, "title", "unset")
-            }
-            
-            info_text = f"""Current circuit info:
-- Components count: {info['components_count']}
-- Component IDs: {', '.join(info['component_ids']) if info['component_ids'] else 'none'}
-- Title: {info['drawing_title']}"""
-            
+            info_text = (
+                "Current circuit info:\n"
+                f"- Components count: {len(components)}\n"
+                f"- Component IDs: {', '.join(components.keys()) if components else 'none'}\n"
+                f"- Title: {getattr(current_drawing, 'title', 'unset')}"
+            )
             return [TextContent(type="text", text=info_text)]
-        
+
         elif name == "list_available_components":
             modules_to_inspect = [
                 (elm, "elm"),
                 (logic, "logic"),
                 (dsp, "dsp"),
             ]
-            
             components_list = ["--- Schemdraw Available Elements ---"]
             total_elements = 0
-            
             for module, mod_name in modules_to_inspect:
                 components_list.append(f"\n--- {mod_name} ({module.__name__}) ---")
                 element_list = [e_name for e_name in dir(module) if e_name[0].isupper()]
-                
                 if not element_list:
                     components_list.append("(no public elements in this module)")
                     continue
-                
-                for element_name in element_list:
-                    element_class = getattr(module, element_name)
-                    if isinstance(element_class, type):
-                        components_list.append(f"  - {mod_name}.{element_name}")
-                
                 valid_elements = [e for e in element_list if isinstance(getattr(module, e), type)]
+                for element_name in valid_elements:
+                    components_list.append(f"  - {mod_name}.{element_name}")
                 total_elements += len(valid_elements)
-            
             components_list.append("\n--- Total ---")
             components_list.append(f"Total elements across all modules: {total_elements}")
-            
             return [TextContent(type="text", text="\n".join(components_list))]
-        
+
         elif name == "add_spacer":
             if current_drawing is None:
                 return [TextContent(type="text", text="No circuit created")]
-            
             length = arguments.get("length", 1.0)
             direction = arguments.get("direction", "right")
-            direction_map = {
-                "right": "right",
-                "left": "left",
-                "up": "up",
-                "down": "down"
-            }
+            direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
             spacer_direction = direction_map.get(direction, "right")
-            current_drawing.add(elm.Line(length=length, d=spacer_direction, color='white', lw=0))
-            
+            current_drawing.add(elm.Line(length=length, d=spacer_direction, color="white", lw=0))
             return [TextContent(type="text", text=f"Added spacer (length={length}, direction={direction})")]
-        
+
         elif name == "optimize_layout":
             if current_drawing is None:
                 return [TextContent(type="text", text="No circuit created")]
-            
             current_drawing.config(fontsize=8)
+            circuit_state["fontsize"] = 8
             return [TextContent(type="text", text="Optimized circuit layout (adjusted font size to 8)")]
-        
+
         elif name == "create_loop_circuit":
-            current_drawing = Drawing(show=False)
-            current_drawing.config(fontsize=8)
-            components = {}
-            
+            reset_drawing(fontsize=8)
             component_list = arguments["components"]
             circuit_size = arguments.get("size", 3)
-            
             if len(component_list) < 2:
                 return [TextContent(type="text", text="A loop circuit requires at least 2 components")]
-            
+
             positions = [
-                (0, 0, "right"),                        # Top edge (left -> right)
-                (circuit_size, 0, "down"),              # Right edge (top -> bottom)
-                (circuit_size, -circuit_size, "left"),  # Bottom edge (right -> left)
-                (0, -circuit_size, "up")                # Left edge (bottom -> top)
+                (0, 0, "right"),
+                (circuit_size, 0, "down"),
+                (circuit_size, -circuit_size, "left"),
+                (0, -circuit_size, "up"),
             ]
-            
             for i, comp_info in enumerate(component_list):
                 if i >= len(positions):
                     break
-                comp_type = comp_info["type"]
-                comp_id = comp_info["id"]
-                ComponentClass = get_component_class(comp_type)
-                if ComponentClass is None:
-                    continue
                 x, y, direction = positions[i]
-                component_args = {"at": (x, y), "d": direction}
+                add_args: dict[str, Any] = {
+                    "component_type": comp_info["type"],
+                    "component_id": comp_info["id"],
+                    "direction": direction,
+                    "position": [x, y],
+                }
                 if comp_info.get("label"):
-                    component_args["label"] = comp_info["label"]
+                    add_args["label"] = comp_info["label"]
                 if comp_info.get("value"):
-                    component_args["value"] = comp_info["value"]
-                component = current_drawing.add(ComponentClass(**component_args))
-                components[comp_id] = component
-            
+                    add_args["value"] = comp_info["value"]
+                _do_add_component(add_args)
+
             comp_ids = [comp["id"] for comp in component_list]
             for i in range(len(comp_ids)):
-                if comp_ids[i] in components and comp_ids[(i + 1) % len(comp_ids)] in components:
-                    from_comp = components[comp_ids[i]]
-                    to_comp = components[comp_ids[(i + 1) % len(comp_ids)]]
+                from_id = comp_ids[i]
+                to_id = comp_ids[(i + 1) % len(comp_ids)]
+                if from_id in components and to_id in components:
                     try:
-                        current_drawing.add(elm.Line().at(from_comp.end).to(to_comp.start))
+                        _do_connect_components(
+                            {
+                                "from_component": from_id,
+                                "to_component": to_id,
+                                "route": "straight",
+                            }
+                        )
                     except Exception:
                         pass
-            
+
             return [TextContent(type="text", text=f"Created rectangular loop circuit ({len(component_list)} components)")]
-        
+
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
-    
+
     except Exception as e:
         return [TextContent(type="text", text=f"Error: {str(e)}")]
 
 
 async def main():
     """Main entry point."""
-    
-    # Initialize an empty circuit drawing at startup
     reset_drawing()
-    
-    # Run the MCP server over stdio
     async with stdio_server() as (read_stream, write_stream):
         await server.run(
             read_stream,
             write_stream,
             InitializationOptions(
                 server_name="schemdraw-mcp-server",
-                server_version="0.1.0",
+                server_version="0.2.0",
                 capabilities=server.get_capabilities(
                     notification_options=NotificationOptions(),
-                    experimental_capabilities={}
-                )
-            )
+                    experimental_capabilities={},
+                ),
+            ),
         )
 
 

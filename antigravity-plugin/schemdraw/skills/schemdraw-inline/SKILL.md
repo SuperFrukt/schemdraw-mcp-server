@@ -15,8 +15,10 @@ electrical circuit schematic.
 
 ## Available MCP Tools (`schemdraw`)
 
+- `build_circuit(title, fontsize, components, connections, wires, labels, save)` — **preferred for creating a new schematic**: builds the entire diagram in one batch call, saves outputs, and automatically returns `warnings` (`unconnected_pins`, `dangling_wires`).
+- `get_circuit_state(include_anchors)` — returns the full JSON state of the active circuit (`components` with rounded `[x, y]` anchors, `connections`, `wires`, `labels`) plus `warnings`. Use when **inspecting or making targeted fixes** to an existing circuit (do not call unnecessarily on fresh builds).
 - `create_circuit(title, fontsize)` — initialize a clean drawing.
-- `add_component(component_type, component_id, label, value, label_loc, position, at_component, at_anchor, anchor, direction, flip, reverse, length)` — add any `schemdraw.elements`, `schemdraw.logic`, or `schemdraw.dsp` element. Full labels/values are preserved. Returns available anchor names for multi-pin parts (`opamp`: `in1`, `in2`, `out`; `bjt_npn`: `base`, `collector`, `emitter`; `mosfet_n`: `gate`, `drain`, `source`).
+- `add_component(component_type, component_id, label, value, label_loc, position, at_component, at_anchor, anchor, direction, flip, reverse, length)` — add any `schemdraw.elements`, `schemdraw.logic`, or `schemdraw.dsp` element. Full labels/values are preserved and screen-space `label_loc` maps properly for vertical/reversed elements. Returns available anchor names for multi-pin parts (`opamp`: `in1`, `in2`, `out`; `bjt_npn`: `base`, `collector`, `emitter`; `mosfet_n`: `gate`, `drain`, `source`).
 - `get_component_anchors(component_id)` — inspect exact `[x, y]` coordinates of every anchor on a placed component.
 - `connect_components(from_component, to_component, from_anchor, to_anchor, connection_type, route, waypoints, dashed)` — wire any two anchors cleanly using `straight`, `hv`, `vh`, `manhattan`, or explicit `waypoints` (supports `wire`, `dot`, `dot_end`, `dot_both`).
 - `draw_wire(points, dot_start, dot_end, dashed)` — draw arbitrary polyline buses/rails.
@@ -25,19 +27,20 @@ electrical circuit schematic.
 
 ## Workflow
 
-1. **Build the circuit directly through `schemdraw` MCP tools:**
-   - Use `create_circuit` first (use `fontsize: 8`–`9` for dense circuits).
+1. **Build the circuit via `schemdraw` MCP:**
+   - Prefer a **single `build_circuit` call** when creating a circuit from scratch (saves huge context/round-trips on 20–100+ element circuits). Pass `save` entries for both `<artifact_dir>/<slug>.svg` and `<artifact_dir>/<slug>.png`.
    - For multi-pin elements (op-amps, BJTs, MOSFETs, logic gates), use `flip: true` if needed (e.g. `opamp` so `+` is on top) and wire by explicit `from_anchor` / `to_anchor`.
    - Use `at_component` + `at_anchor` or explicit `position` coordinates so branches never overlap.
    - Use `route: "hv"`, `"vh"`, `"manhattan"`, or `waypoints` for clean orthogonal wires and feedback loops.
-   - For large schematics (20–100+ elements), group stages neatly left-to-right or in horizontal rows with shared power/ground rails (`draw_wire`).
+   - For targeted edits to an already-built circuit, call `get_circuit_state` first instead of rebuilding blindly, then adjust or rebuild with the fix.
 
-2. **Save into the conversation artifact directory:**
-   - Save both `<artifact_dir>/<slug>.svg` and `<artifact_dir>/<slug>.png` via `save_circuit`.
+2. **Check automatic diagnostics (`warnings`):**
+   - Inspect `warnings.unconnected_pins` and `warnings.dangling_wires` returned by `build_circuit` / `get_circuit_state`.
+   - Fix any unexpected unconnected pin (e.g., forgetting `GND` on an op-amp input) or dangling wire endpoint before showing the schematic to the user. Intentional external ports should carry a label (`add_label`, e.g., `V_in`, `V_out`, `+12V`).
 
 3. **Visually verify the PNG:**
    - Open `<artifact_dir>/<slug>.png` with `read_file`.
-   - Verify **every** pin is connected (no floating op-amp inputs — attach `GND` explicitly where needed), **no wire crosses a component body** (e.g., feedback `Rf` must branch from the node *before* `Rg`), and **labels never overlap wires or junction dots**.
+   - Verify **every** pin is connected, **no wire crosses a component body** (e.g., feedback `Rf` must branch from the node *before* `Rg`), and **labels never overlap wires or junction dots**.
    - Fix and re-save if anything looks wrong before showing it to the user.
 
 4. **Embed inline in the main chat response:**
