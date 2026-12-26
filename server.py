@@ -777,25 +777,86 @@ async def handle_list_tools() -> list[Tool]:
                         "enum": ["iec", "gost", "ieee"],
                         "description": "Symbol standard: 'iec'/'gost' (rectangular resistors, default) or 'ieee' (zigzag resistors)",
                     },
+                    "append": {
+                        "type": "boolean",
+                        "description": "If true, append to the existing circuit instead of resetting it (useful for splitting large 40+ element schematics into 2-3 batches)",
+                    },
+                    "auto_junction_dots": {
+                        "type": "boolean",
+                        "description": "Automatically add junction dots at 3+ branch nodes (default: true)",
+                    },
                     "components": {
                         "type": "array",
                         "description": "List of component specs (same fields as add_component; accepts type/id aliases)",
-                        "items": {"type": "object"},
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {"type": "string"},
+                                "component_type": {"type": "string"},
+                                "id": {"type": "string"},
+                                "component_id": {"type": "string"},
+                                "label": {"type": "string"},
+                                "value": {"type": "string"},
+                                "label_loc": {"type": "string"},
+                                "position": {"type": "array", "items": {"type": "number"}},
+                                "at_component": {"type": "string"},
+                                "at_anchor": {"type": "string"},
+                                "anchor": {"type": "string"},
+                                "direction": {"type": "string", "enum": ["right", "left", "up", "down"]},
+                                "flip": {"type": "boolean"},
+                                "reverse": {"type": "boolean"},
+                                "length": {"type": "number"},
+                            },
+                        },
                     },
                     "connections": {
                         "type": "array",
                         "description": "List of connection specs (same fields as connect_components; accepts from/to/type aliases)",
-                        "items": {"type": "object"},
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "from": {"type": "string"},
+                                "from_component": {"type": "string"},
+                                "to": {"type": "string"},
+                                "to_component": {"type": "string"},
+                                "from_anchor": {"type": "string"},
+                                "to_anchor": {"type": "string"},
+                                "type": {"type": "string", "enum": ["wire", "dot", "dot_end", "dot_both"]},
+                                "connection_type": {"type": "string", "enum": ["wire", "dot", "dot_end", "dot_both"]},
+                                "route": {"type": "string", "enum": ["straight", "hv", "vh", "manhattan"]},
+                                "waypoints": {"type": "array", "items": {"type": ["array", "object"]}},
+                                "dashed": {"type": "boolean"},
+                            },
+                        },
                     },
                     "wires": {
                         "type": "array",
                         "description": "List of wire specs (same fields as draw_wire)",
-                        "items": {"type": "object"},
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "points": {"type": "array", "items": {"type": ["array", "object"]}},
+                                "dot_start": {"type": "boolean"},
+                                "dot_end": {"type": "boolean"},
+                                "dashed": {"type": "boolean"},
+                            },
+                            "required": ["points"],
+                        },
                     },
                     "labels": {
                         "type": "array",
                         "description": "List of label specs (same fields as add_label)",
-                        "items": {"type": "object"},
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {"type": "string"},
+                                "position": {"type": ["array", "object"]},
+                                "component_id": {"type": "string"},
+                                "anchor": {"type": "string"},
+                                "loc": {"type": "string"},
+                            },
+                            "required": ["text"],
+                        },
                     },
                     "save": {
                         "type": "array",
@@ -1060,16 +1121,25 @@ async def handle_call_tool(
 
     try:
         if name == "build_circuit":
-            _do_create_circuit(
-                title=arguments.get("title", ""),
-                fontsize=arguments.get("fontsize", 9),
-                style=arguments.get("style", "iec"),
-            )
+            append = bool(arguments.get("append", False))
             comp_list = arguments.get("components") or []
             conn_list = arguments.get("connections") or []
             wire_list = arguments.get("wires") or []
             lbl_list = arguments.get("labels") or []
             save_list = arguments.get("save") or []
+
+            if not (comp_list or conn_list or wire_list or lbl_list or save_list):
+                return [TextContent(type="text", text=json.dumps({
+                    "status": "error",
+                    "error": "Empty build_circuit payload (0 components/connections/wires/labels). If the circuit is very large, split it into smaller batches using append=true.",
+                }, ensure_ascii=False))]
+
+            if not append or current_drawing is None:
+                _do_create_circuit(
+                    title=arguments.get("title", ""),
+                    fontsize=arguments.get("fontsize", 9),
+                    style=arguments.get("style", "iec"),
+                )
 
             for c in comp_list:
                 _do_add_component(c)

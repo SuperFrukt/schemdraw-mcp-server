@@ -28,7 +28,8 @@ electrical circuit schematic.
 ## Workflow
 
 1. **Build the circuit via `schemdraw` MCP:**
-   - Prefer a **single `build_circuit` call** when creating a circuit from scratch (saves huge context/round-trips on 20–100+ element circuits). Pass `save` entries for both `<artifact_dir>/<slug>.svg` and `<artifact_dir>/<slug>.png`.
+   - Prefer a **single `build_circuit` call** when creating a circuit from scratch (saves huge context/round-trips on 20–40 element circuits). Pass `save` entries for both `<artifact_dir>/<slug>.svg` and `<artifact_dir>/<slug>.png`.
+   - For very large schematics (40+ elements), split into 2–3 smaller `build_circuit` calls (first call places components, optional `get_circuit_state` to inspect anchors, next calls pass `append: true` for connections/wires/labels/save) rather than one oversized payload.
    - For multi-pin elements (op-amps, BJTs, MOSFETs, logic gates), use `flip: true` if needed (e.g. `opamp` so `+` is on top) and wire by explicit `from_anchor` / `to_anchor`.
    - Use `at_component` + `at_anchor` or explicit `position` coordinates so branches never overlap.
    - Use `route: "hv"`, `"vh"`, `"manhattan"`, or `waypoints` for clean orthogonal wires and feedback loops.
