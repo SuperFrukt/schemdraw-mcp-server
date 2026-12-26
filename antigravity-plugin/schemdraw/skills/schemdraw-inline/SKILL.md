@@ -34,6 +34,7 @@ electrical circuit schematic.
    - Use `route: "hv"`, `"vh"`, `"manhattan"`, or `waypoints` for clean orthogonal wires and feedback loops.
    - For targeted edits to an already-built circuit, call `get_circuit_state` first instead of rebuilding blindly, then adjust or rebuild with the fix.
    - **External ports (`V_in`, `V_out`, `OUT+`, `OUT−`):** always draw a short wire stub (`draw_wire` with `dot_end: true`) and place `add_label` at the end of that stub — never leave port labels floating in midair.
+   - **Ground symbols (`ground` / `gnd`):** always orient vertically (`direction: "down"` or `"up"`).
    - Prefer anchor-relative waypoints (`{"ref": "U1.out", "dx": 0.9}` or `{"ref_x": "U1.out", "ref_y": "C1.end", "dx": 0.9}`) instead of guessed coordinates so every wire stays strictly 90° orthogonal.
 
 2. **Check automatic diagnostics (`warnings`):**

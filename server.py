@@ -289,12 +289,18 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
-    dir_fn = getattr(elem, direction_map.get(direction, "right"), None)
     length = arguments.get("length")
-    if callable(dir_fn):
-        elem = dir_fn(length) if length is not None else dir_fn()
-    elif length is not None and hasattr(elem, "length"):
-        elem = elem.length(length)
+    if component_type.lower() in ("ground", "gnd"):
+        # In schemdraw, elm.Ground() is upright (vertical downward) by default;
+        # calling .down() rotates it sideways! Skip rotation so ground stays vertical.
+        if length is not None and hasattr(elem, "length"):
+            elem = elem.length(length)
+    else:
+        dir_fn = getattr(elem, direction_map.get(direction, "right"), None)
+        if callable(dir_fn):
+            elem = dir_fn(length) if length is not None else dir_fn()
+        elif length is not None and hasattr(elem, "length"):
+            elem = elem.length(length)
 
     if arguments.get("flip") and hasattr(elem, "flip"):
         elem = elem.flip()
