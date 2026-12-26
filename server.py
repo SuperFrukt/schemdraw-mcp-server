@@ -43,6 +43,7 @@ circuit_state: dict[str, Any] = {
 }
 wire_segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
 label_points: list[tuple[float, float]] = []
+dot_points: list[tuple[float, float]] = []
 _component_map_cache = None
 
 NON_TERMINAL_TYPES = {
@@ -91,7 +92,7 @@ LABEL_LOC_MAP = {
 
 def reset_drawing(title: str = "", fontsize: float = 9):
     """Reset the active circuit drawing and all tracked state."""
-    global current_drawing, components, component_types, circuit_state, wire_segments, label_points
+    global current_drawing, components, component_types, circuit_state, wire_segments, label_points, dot_points
     current_drawing = Drawing(show=False)
     current_drawing.config(fontsize=fontsize)
     if title:
@@ -108,6 +109,7 @@ def reset_drawing(title: str = "", fontsize: float = 9):
     }
     wire_segments = []
     label_points = []
+    dot_points = []
 
 
 def _build_component_map():
@@ -484,8 +486,10 @@ def _do_connect_components(arguments: dict[str, Any]) -> str:
 
     if connection_type in ("dot", "dot_both"):
         current_drawing.add(elm.Dot().at(p_from))
+        dot_points.append(p_from)
     if connection_type in ("dot_end", "dot_both"):
         current_drawing.add(elm.Dot().at(p_to))
+        dot_points.append(p_to)
 
     conn_spec: dict[str, Any] = {
         "from": from_id,
@@ -520,8 +524,10 @@ def _do_draw_wire(arguments: dict[str, Any]) -> str:
             seg_count += 1
     if arguments.get("dot_start"):
         current_drawing.add(elm.Dot().at(pts[0]))
+        dot_points.append(pts[0])
     if arguments.get("dot_end"):
         current_drawing.add(elm.Dot().at(pts[-1]))
+        dot_points.append(pts[-1])
 
     wire_spec: dict[str, Any] = {
         "points": [[round(p[0], 3), round(p[1], 3)] for p in pts],
@@ -548,8 +554,8 @@ def _do_add_label(arguments: dict[str, Any]) -> str:
         else:
             raw_pt = next(iter(anchors.values()))
         pt = (float(raw_pt[0]), float(raw_pt[1]))
-    elif pos and len(pos) >= 2:
-        pt = (float(pos[0]), float(pos[1]))
+    elif pos is not None:
+        pt = _resolve_point_spec(pos)
     else:
         pt = (0.0, 0.0)
     current_drawing.add(elm.Label().at(pt).label(text, loc=loc))
@@ -567,6 +573,51 @@ def _do_add_label(arguments: dict[str, Any]) -> str:
     circuit_state["labels"].append(lbl_spec)
 
     return f"Added label '{text}' at {pt}"
+
+
+def _add_auto_junction_dots(tol: float = 0.05) -> int:
+    """Automatically add junction dots wherever 3+ wire/terminal branches meet."""
+    if current_drawing is None:
+        return 0
+    candidates: list[tuple[float, float]] = []
+    for p1, p2 in wire_segments:
+        candidates.append(p1)
+        candidates.append(p2)
+    term_pts: list[tuple[float, float]] = []
+    for cid, comp in components.items():
+        ctype = component_types.get(cid, "")
+        abs_anchors = getattr(comp, "absanchors", {})
+        for anc in _get_terminal_anchors(comp, ctype):
+            raw = abs_anchors[anc]
+            pt = (float(raw[0]), float(raw[1]))
+            term_pts.append(pt)
+            candidates.append(pt)
+
+    unique_pts: list[tuple[float, float]] = []
+    for c in candidates:
+        if not any(_point_dist(c, u) <= tol for u in unique_pts):
+            unique_pts.append(c)
+
+    added = 0
+    for v in unique_pts:
+        if any(_point_dist(v, d) <= tol for d in dot_points):
+            continue
+        branches = 0
+        for tp in term_pts:
+            if _point_dist(v, tp) <= tol:
+                branches += 1
+        for p1, p2 in wire_segments:
+            at_p1 = _point_dist(v, p1) <= tol
+            at_p2 = _point_dist(v, p2) <= tol
+            if at_p1 or at_p2:
+                branches += 1
+            elif _point_on_segment(v[0], v[1], p1[0], p1[1], p2[0], p2[1], tol):
+                branches += 2
+        if branches >= 3:
+            current_drawing.add(elm.Dot().at(v))
+            dot_points.append(v)
+            added += 1
+    return added
 
 
 def _do_save_circuit(arguments: dict[str, Any]) -> Path:
@@ -934,6 +985,10 @@ async def handle_call_tool(
             for lbl in lbl_list:
                 _do_add_label(lbl)
 
+            auto_dots = 0
+            if arguments.get("auto_junction_dots", True):
+                auto_dots = _add_auto_junction_dots()
+
             saved_files: list[str] = []
             for s in save_list:
                 saved_files.append(str(_do_save_circuit(s)))
@@ -945,6 +1000,7 @@ async def handle_call_tool(
                 "connections_count": len(conn_list),
                 "wires_count": len(wire_list),
                 "labels_count": len(lbl_list),
+                "auto_dots_added": auto_dots,
                 "saved_files": saved_files,
                 "warnings": warnings,
             }

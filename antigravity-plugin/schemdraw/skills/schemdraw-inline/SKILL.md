@@ -33,6 +33,8 @@ electrical circuit schematic.
    - Use `at_component` + `at_anchor` or explicit `position` coordinates so branches never overlap.
    - Use `route: "hv"`, `"vh"`, `"manhattan"`, or `waypoints` for clean orthogonal wires and feedback loops.
    - For targeted edits to an already-built circuit, call `get_circuit_state` first instead of rebuilding blindly, then adjust or rebuild with the fix.
+   - **External ports (`V_in`, `V_out`, `OUT+`, `OUT−`):** always draw a short wire stub (`draw_wire` with `dot_end: true`) and place `add_label` at the end of that stub — never leave port labels floating in midair.
+   - Prefer anchor-relative waypoints (`{"ref": "U1.out", "dx": 0.9}` or `{"ref_x": "U1.out", "ref_y": "C1.end", "dx": 0.9}`) instead of guessed coordinates so every wire stays strictly 90° orthogonal.
 
 2. **Check automatic diagnostics (`warnings`):**
    - Inspect `warnings.unconnected_pins` and `warnings.dangling_wires` returned by `build_circuit` / `get_circuit_state`.
@@ -40,7 +42,7 @@ electrical circuit schematic.
 
 3. **Visually verify the PNG:**
    - Open `<artifact_dir>/<slug>.png` with `read_file`.
-   - Verify **every** pin is connected, **no wire crosses a component body** (e.g., feedback `Rf` must branch from the node *before* `Rg`), and **labels never overlap wires or junction dots**.
+   - Verify **every** pin is connected, **junction dots** appear at every 3+/4-way branch, **external ports have visible stubs**, **no wire crosses a component body** (e.g., feedback `Rf` must branch from the node *before* `Rg`), and **labels never overlap wires or junction dots**.
    - Fix and re-save if anything looks wrong before showing it to the user.
 
 4. **Embed inline in the main chat response:**
