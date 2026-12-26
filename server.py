@@ -31,74 +31,83 @@ from mcp.types import (
     LoggingLevel
 )
 
-# グローバル変数：現在の回路図
+# Global state: current drawing and placed component registry
 current_drawing = None
-components = {}  # コンポーネントのID管理用
-_component_map_cache = None  # コンポーネントマップのキャッシュ
+components = {}  # Component ID -> Element map
+_component_map_cache = None  # Cached schemdraw component class map
 
 
 def reset_drawing():
-    """回路図をリセット"""
+    """Reset the active circuit drawing."""
     global current_drawing, components
-    current_drawing = Drawing()
-    
-    # 文字の重複を避けるための設定
-    current_drawing.config(fontsize=8)   # フォントサイズを小さく
-    
+    current_drawing = Drawing(show=False)
+    current_drawing.config(fontsize=8)
     components = {}
 
 
 def _build_component_map():
-    """schemdrawから動的にコンポーネントマップを構築"""
-    # 利用可能なモジュールとその名前のマッピング
+    """Dynamically build a lowercase component name -> class map from schemdraw."""
     modules_to_inspect = [
         (elm, "elm"),
         (logic, "logic"),
         (dsp, "dsp"),
     ]
-    
-    # 動的にcomponent_mapを生成
     component_map = {}
-    
-    # 各モジュールからエレメントを取得
     for module, name in modules_to_inspect:
-        # モジュール内のクラス名（大文字で始まるもの）を取得
         element_list = [e_name for e_name in dir(module) if e_name[0].isupper()]
-        
         for element_name in element_list:
             element_class = getattr(module, element_name)
-            # クラスかどうかをチェック
             if isinstance(element_class, type):
-                # 小文字に変換してマッピング
                 key = element_name.lower()
                 component_map[key] = element_class
-    
     return component_map
 
 
 def get_component_class(component_type: str):
-    """コンポーネントタイプに基づいて対応するschemdrawクラスを返す"""
+    """Return the schemdraw element class matching component_type (with common aliases)."""
     global _component_map_cache
-    
-    # キャッシュが存在しない場合は構築
     if _component_map_cache is None:
         _component_map_cache = _build_component_map()
     
-    return _component_map_cache.get(component_type.lower())
+    key = component_type.lower()
+    aliases = {
+        "npn": "bjtnpn",
+        "bjt_npn": "bjtnpn",
+        "pnp": "bjtpnp",
+        "bjt_pnp": "bjtpnp",
+        "nmos": "nfet",
+        "mosfet_n": "nfet",
+        "pmos": "pfet",
+        "mosfet_p": "pfet",
+        "voltage_source": "sourcev",
+        "vsource": "sourcev",
+        "current_source": "sourcei",
+        "isource": "sourcei",
+        "ac_source": "sourcesin",
+        "and_gate": "and",
+        "or_gate": "or",
+        "not_gate": "not",
+        "nand_gate": "nand",
+        "nor_gate": "nor",
+        "xor_gate": "xor",
+        "gnd": "ground",
+    }
+    key = aliases.get(key, key)
+    return _component_map_cache.get(key)
 
 
-# MCPサーバーの初期化
+# Initialize MCP server
 server = Server("schemdraw-mcp-server")
 
 
 @server.list_resources()
 async def handle_list_resources() -> list[Resource]:
-    """利用可能なリソースをリストアップ"""
+    """List available MCP resources."""
     return [
         Resource(
             uri="circuit://current",
             name="Current Circuit",
-            description="現在編集中の回路図",
+            description="Circuit diagram currently being edited",
             mimeType="image/png",
         )
     ]
@@ -106,76 +115,103 @@ async def handle_list_resources() -> list[Resource]:
 
 @server.read_resource()
 async def handle_read_resource(uri: str) -> str:
-    """リソースを読み取り"""
+    """Read an MCP resource."""
     if uri == "circuit://current":
         if current_drawing is None:
             return "No circuit available"
-        
-        # 回路図を画像として出力
         buf = BytesIO()
         current_drawing.save(buf, transparent=False, dpi=150)
         buf.seek(0)
-        
-        # Base64エンコード
         img_data = base64.b64encode(buf.getvalue()).decode()
         return f"data:image/png;base64,{img_data}"
-    
     raise ValueError(f"Unknown resource: {uri}")
 
 
 @server.list_tools()
 async def handle_list_tools() -> list[Tool]:
-    """利用可能なツールをリストアップ"""
+    """List available MCP tools."""
     return [
         Tool(
             name="create_circuit",
-            description="新しい回路図を作成",
+            description="Create a new empty circuit diagram",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "回路図のタイトル（オプション）"
+                        "description": "Optional circuit title"
+                    },
+                    "fontsize": {
+                        "type": "number",
+                        "description": "Optional base font size (default: 9)"
                     },
                     "size": {
                         "type": "array",
                         "items": {"type": "number"},
-                        "description": "回路図のサイズ [width, height]（オプション）"
+                        "description": "Optional circuit size [width, height]"
                     }
                 }
             }
         ),
         Tool(
             name="add_component",
-            description="回路図にコンポーネントを追加",
+            description="Add an electronic component to the circuit diagram",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "component_type": {
                         "type": "string",
-                        "description": "コンポーネントのタイプ（resistor, capacitor, diode等）"
+                        "description": "Component type from schemdraw (e.g. resistor, capacitor, inductor, opamp, bjt_npn, mosfet_n, diode, led, sourcev, ground, vdd, dot, line)"
                     },
                     "component_id": {
                         "type": "string",
-                        "description": "コンポーネントの識別子"
+                        "description": "Unique identifier for the component"
                     },
                     "label": {
                         "type": "string",
-                        "description": "コンポーネントのラベル（オプション）"
+                        "description": "Component label (optional, no length limit)"
                     },
                     "value": {
                         "type": "string",
-                        "description": "コンポーネントの値（オプション）"
+                        "description": "Component value (optional, shown alongside label)"
+                    },
+                    "label_loc": {
+                        "type": "string",
+                        "description": "Label placement: top, bottom, left, right, center (optional)"
                     },
                     "position": {
                         "type": "array",
                         "items": {"type": "number"},
-                        "description": "位置 [x, y]（オプション）"
+                        "description": "Absolute position [x, y] (optional)"
+                    },
+                    "at_component": {
+                        "type": "string",
+                        "description": "Place relative to an existing component ID (optional)"
+                    },
+                    "at_anchor": {
+                        "type": "string",
+                        "description": "Anchor on at_component to attach to (e.g. end, out, collector, emitter, in1, in2)"
+                    },
+                    "anchor": {
+                        "type": "string",
+                        "description": "Anchor on THIS component to align to position/at_component (e.g. in2, base, start)"
                     },
                     "direction": {
                         "type": "string",
                         "enum": ["right", "left", "up", "down"],
-                        "description": "コンポーネントの方向（オプション）"
+                        "description": "Component orientation (default: right)"
+                    },
+                    "flip": {
+                        "type": "boolean",
+                        "description": "Flip component (e.g. opamp so '+' is on top)"
+                    },
+                    "reverse": {
+                        "type": "boolean",
+                        "description": "Reverse component polarity/orientation"
+                    },
+                    "length": {
+                        "type": "number",
+                        "description": "Optional explicit length (e.g. for lines/resistors)"
                     }
                 },
                 "required": ["component_type", "component_id"]
@@ -183,45 +219,123 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="connect_components",
-            description="コンポーネント間を接続",
+            description="Connect two components by anchor names with straight, orthogonal, or waypoint routing",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "from_component": {
                         "type": "string",
-                        "description": "接続元のコンポーネントID"
+                        "description": "Source component ID"
                     },
                     "to_component": {
                         "type": "string",
-                        "description": "接続先のコンポーネントID"
+                        "description": "Target component ID"
+                    },
+                    "from_anchor": {
+                        "type": "string",
+                        "description": "Anchor on source component (e.g. end, out, collector, in1, in2, center). Auto-selected if omitted."
+                    },
+                    "to_anchor": {
+                        "type": "string",
+                        "description": "Anchor on target component (e.g. start, in1, in2, base, gate, center). Auto-selected if omitted."
                     },
                     "connection_type": {
                         "type": "string",
-                        "enum": ["wire", "dot"],
-                        "description": "接続のタイプ（デフォルト: wire）"
+                        "enum": ["wire", "dot", "dot_end", "dot_both"],
+                        "description": "Connection style (default: wire)"
+                    },
+                    "route": {
+                        "type": "string",
+                        "enum": ["straight", "hv", "vh", "manhattan"],
+                        "description": "Wire routing mode: straight, hv (horiz-then-vert), vh (vert-then-horiz), manhattan (default: straight)"
+                    },
+                    "waypoints": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {"type": "number"}
+                        },
+                        "description": "Optional intermediate [x, y] points for clean routing around components"
+                    },
+                    "dashed": {
+                        "type": "boolean",
+                        "description": "Draw dashed wire (optional)"
                     }
                 },
                 "required": ["from_component", "to_component"]
             }
         ),
         Tool(
+            name="get_component_anchors",
+            description="Get exact [x, y] coordinates of all anchors on a placed component",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "component_id": {
+                        "type": "string",
+                        "description": "Component ID to inspect"
+                    }
+                },
+                "required": ["component_id"]
+            }
+        ),
+        Tool(
+            name="draw_wire",
+            description="Draw a polyline wire through explicit [x, y] points",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "points": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {"type": "number"}
+                        },
+                        "description": "List of [x, y] points"
+                    },
+                    "dot_start": {"type": "boolean"},
+                    "dot_end": {"type": "boolean"},
+                    "dashed": {"type": "boolean"}
+                },
+                "required": ["points"]
+            }
+        ),
+        Tool(
+            name="add_label",
+            description="Place a text/net label at explicit coordinates or at a component anchor",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "position": {
+                        "type": "array",
+                        "items": {"type": "number"}
+                    },
+                    "component_id": {"type": "string"},
+                    "anchor": {"type": "string"},
+                    "loc": {"type": "string", "description": "top, bottom, left, right, center"}
+                },
+                "required": ["text"]
+            }
+        ),
+        Tool(
             name="save_circuit",
-            description="回路図を画像ファイルとして保存",
+            description="Save the circuit diagram to an image file",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "保存するファイル名"
+                        "description": "Output file path"
                     },
                     "format": {
                         "type": "string",
                         "enum": ["png", "svg", "pdf"],
-                        "description": "出力フォーマット（デフォルト: svg）"
+                        "description": "Output format (default: svg)"
                     },
                     "dpi": {
                         "type": "number",
-                        "description": "DPI設定（デフォルト: 150）"
+                        "description": "DPI setting for PNG/PDF output (default: 150)"
                     }
                 },
                 "required": ["filename"]
@@ -229,7 +343,7 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="get_circuit_info",
-            description="現在の回路図の情報を取得",
+            description="Get summary information about the current circuit diagram",
             inputSchema={
                 "type": "object",
                 "properties": {}
@@ -237,7 +351,7 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="list_available_components",
-            description="利用可能なコンポーネントタイプの一覧を取得",
+            description="List all available component types from schemdraw",
             inputSchema={
                 "type": "object",
                 "properties": {}
@@ -245,25 +359,25 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="add_spacer",
-            description="コンポーネント間にスペースを追加して文字の重複を防ぐ",
+            description="Add invisible spacing between components to avoid label overlap",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "length": {
                         "type": "number",
-                        "description": "スペースの長さ（デフォルト: 1.0）"
+                        "description": "Spacer length (default: 1.0)"
                     },
                     "direction": {
                         "type": "string",
                         "enum": ["right", "left", "up", "down"],
-                        "description": "スペースの方向（デフォルト: right）"
+                        "description": "Spacer direction (default: right)"
                     }
                 }
             }
         ),
         Tool(
             name="optimize_layout",
-            description="回路図のレイアウトを最適化して文字の重複を防ぐ",
+            description="Optimize font sizing to reduce label overlap",
             inputSchema={
                 "type": "object",
                 "properties": {}
@@ -271,7 +385,7 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_loop_circuit",
-            description="指定されたコンポーネントで四角形の閉回路を作成",
+            description="Create a closed rectangular loop circuit from a list of components",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -287,11 +401,11 @@ async def handle_list_tools() -> list[Tool]:
                             },
                             "required": ["type", "id"]
                         },
-                        "description": "回路に含めるコンポーネントのリスト"
+                        "description": "List of components to place in the loop"
                     },
                     "size": {
                         "type": "number",
-                        "description": "回路の一辺の長さ（デフォルト: 3）"
+                        "description": "Side length of the rectangular loop (default: 3)"
                     }
                 },
                 "required": ["components"]
@@ -302,7 +416,7 @@ async def handle_list_tools() -> list[Tool]:
 
 @server.call_tool()
 async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent | ImageContent | EmbeddedResource]:
-    """ツールの呼び出しを処理"""
+    """Handle incoming MCP tool calls."""
     global current_drawing, components
     
     if arguments is None:
@@ -310,276 +424,324 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[
     
     try:
         if name == "create_circuit":
-            # 新しい回路図を作成
-            current_drawing = Drawing()
-            
-            # 文字の重複を避けるための設定
-            current_drawing.config(fontsize=8)   # フォントサイズを小さく
-            
+            current_drawing = Drawing(show=False)
+            fontsize = arguments.get("fontsize", 9)
+            current_drawing.config(fontsize=fontsize)
             components = {}
-            
             title = arguments.get("title", "")
-            # タイトル設定は描画後に実装可能
-            
-            size = arguments.get("size")
-            # サイズ設定は必要に応じて後で実装
-            
-            return [TextContent(type="text", text="新しい回路図を作成しました（文字重複防止設定適用済み）")]
+            if title:
+                current_drawing.title = title
+            return [TextContent(type="text", text=f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize})")]
         
         elif name == "add_component":
             if current_drawing is None:
-                current_drawing = Drawing()
+                current_drawing = Drawing(show=False)
+                current_drawing.config(fontsize=9)
             
             component_type = arguments["component_type"]
             component_id = arguments["component_id"]
             
-            # コンポーネントクラスを取得
             ComponentClass = get_component_class(component_type)
             if ComponentClass is None:
-                return [TextContent(type="text", text=f"未知のコンポーネントタイプ: {component_type}")]
+                return [TextContent(type="text", text=f"Unknown component type: {component_type}")]
             
-            # コンポーネントを作成
-            component_args = {}
+            # Instantiate element cleanly using builder methods for max schemdraw compatibility
+            elem = ComponentClass()
             
-            # コンポーネントを作成
-            component_args = {}
-            
-            # ラベルの設定（簡潔に、位置を明確に）
-            label = arguments.get("label")
-            if label:
-                # ラベルが長い場合は短縮
-                if len(label) > 4:
-                    label = label[:4]
-                component_args["label"] = label
-            
-            # 値の設定（簡潔に、ラベルと重ならないように）
-            value = arguments.get("value")
-            if value:
-                # 値が長い場合は短縮
-                if len(value) > 4:
-                    value = value[:4]
-                component_args["value"] = value
-            
-            # 方向の設定
             direction = arguments.get("direction", "right")
-            direction_map = {
-                "right": "right",
-                "left": "left", 
-                "up": "up",
-                "down": "down"
-            }
-            component_args["d"] = direction_map.get(direction, "right")
-            
-            # 位置の設定（四角形の配置を可能にする）
-            position = arguments.get("position")
-            if position and len(position) >= 2:
-                component_args["at"] = (position[0], position[1])
-            else:
-                # 自動配置：四角形の回路を作るための配置戦略
-                if len(components) == 0:
-                    # 最初のコンポーネントは原点に
-                    component_args["at"] = (0, 0)
-                elif len(components) == 1:
-                    # 2番目のコンポーネントは右に
-                    component_args["at"] = (3, 0)
-                    component_args["d"] = "down"
-                elif len(components) == 2:
-                    # 3番目のコンポーネントは下に
-                    component_args["at"] = (3, -3)
-                    component_args["d"] = "left"
-                elif len(components) == 3:
-                    # 4番目のコンポーネントは左に（回路を閉じる）
-                    component_args["at"] = (0, -3)
-                    component_args["d"] = "up"
+            direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
+            dir_fn = getattr(elem, direction_map.get(direction, "right"), None)
+            if callable(dir_fn):
+                length = arguments.get("length")
+                if length is not None:
+                    elem = dir_fn(length)
                 else:
-                    # 5番目以降は前のコンポーネントから適切な距離で配置
-                    last_component = list(components.values())[-1]
-                    if hasattr(last_component, 'end'):
-                        if direction == "right":
-                            component_args["at"] = (last_component.end[0] + 2.0, last_component.end[1])
-                        elif direction == "down":
-                            component_args["at"] = (last_component.end[0], last_component.end[1] - 2.0)
-                        elif direction == "up":
-                            component_args["at"] = (last_component.end[0], last_component.end[1] + 2.0)
-                        else:  # left
-                            component_args["at"] = (last_component.end[0] - 2.0, last_component.end[1])
+                    elem = dir_fn()
+            elif arguments.get("length") is not None and hasattr(elem, "length"):
+                elem = elem.length(arguments["length"])
             
-            # コンポーネントを追加
-            component = current_drawing.add(ComponentClass(**component_args))
+            if arguments.get("flip") and hasattr(elem, "flip"):
+                elem = elem.flip()
+            if arguments.get("reverse") and hasattr(elem, "reverse"):
+                elem = elem.reverse()
+            
+            # Anchor on THIS element
+            self_anchor = arguments.get("anchor")
+            if self_anchor and hasattr(elem, "anchor"):
+                elem = elem.anchor(self_anchor)
+            
+            # Position resolution: at_component+at_anchor > explicit position > chain from previous
+            at_comp_id = arguments.get("at_component")
+            at_anchor = arguments.get("at_anchor")
+            position = arguments.get("position")
+            if at_comp_id and at_comp_id in components:
+                ref_comp = components[at_comp_id]
+                if at_anchor and at_anchor in ref_comp.anchors:
+                    pt = ref_comp.absanchors[at_anchor]
+                elif hasattr(ref_comp, "end"):
+                    pt = ref_comp.end
+                elif hasattr(ref_comp, "center"):
+                    pt = ref_comp.center
+                else:
+                    pt = (0, 0)
+                elem = elem.at(pt)
+            elif position and len(position) >= 2:
+                elem = elem.at((position[0], position[1]))
+            elif len(components) == 0:
+                elem = elem.at((0, 0))
+            else:
+                last_component = list(components.values())[-1]
+                if "end" in getattr(last_component, "absanchors", {}):
+                    elem = elem.at(last_component.absanchors["end"])
+                elif hasattr(last_component, "end"):
+                    elem = elem.at(last_component.end)
+            
+            # Labels (no truncation!) with screen-space label_loc mapping
+            label = arguments.get("label")
+            value = arguments.get("value")
+            label_loc = arguments.get("label_loc")
+            if label_loc:
+                # Map screen-space directions to schemdraw's element-rotated loc
+                loc_map = {
+                    "right": {"top": "top", "bottom": "bottom", "left": "left", "right": "right", "center": "center"},
+                    "left": {"top": "bottom", "bottom": "top", "left": "right", "right": "left", "center": "center"},
+                    "up": {"left": "top", "right": "bottom", "top": "right", "bottom": "left", "center": "center"},
+                    "down": {"left": "top", "right": "bottom", "top": "left", "bottom": "right", "center": "center"},
+                }
+                mapped_loc = loc_map.get(direction, {}).get(label_loc, label_loc)
+                lbl_kwargs = {"loc": mapped_loc}
+            else:
+                lbl_kwargs = {}
+            if label and value:
+                elem = elem.label(f"{label}\n{value}", **lbl_kwargs)
+            elif label:
+                elem = elem.label(label, **lbl_kwargs)
+            elif value:
+                elem = elem.label(value, **lbl_kwargs)
+            
+            component = current_drawing.add(elem)
             components[component_id] = component
-            
-            return [TextContent(type="text", text=f"コンポーネント '{component_id}' ({component_type}) を追加しました")]
+            anchor_names = sorted(list(getattr(component, "absanchors", {}).keys()))[:12]
+            return [TextContent(type="text", text=f"Added '{component_id}' ({component_type}); anchors={anchor_names}")]
         
         elif name == "connect_components":
             if current_drawing is None:
-                return [TextContent(type="text", text="回路図が作成されていません")]
+                return [TextContent(type="text", text="No circuit created")]
             
             from_id = arguments["from_component"]
             to_id = arguments["to_component"]
             connection_type = arguments.get("connection_type", "wire")
+            route = arguments.get("route", "straight")
+            waypoints = arguments.get("waypoints") or []
+            dashed = bool(arguments.get("dashed", False))
             
             if from_id not in components:
-                return [TextContent(type="text", text=f"コンポーネント '{from_id}' が見つかりません")]
-            
+                return [TextContent(type="text", text=f"Component '{from_id}' not found")]
             if to_id not in components:
-                return [TextContent(type="text", text=f"コンポーネント '{to_id}' が見つかりません")]
+                return [TextContent(type="text", text=f"Component '{to_id}' not found")]
             
-            from_component = components[from_id]
-            to_component = components[to_id]
+            from_comp = components[from_id]
+            to_comp = components[to_id]
+            from_anchors = getattr(from_comp, "absanchors", {})
+            to_anchors = getattr(to_comp, "absanchors", {})
             
-            # 接続を追加（適切な接続点を使用）
-            if connection_type == "wire":
-                # 直接接続が難しい場合は、角をつけた配線を使用
-                try:
-                    current_drawing.add(elm.Line().at(from_component.end).to(to_component.start))
-                except:
-                    # 直接接続できない場合は、経由点を作る
-                    mid_x = (from_component.end[0] + to_component.start[0]) / 2
-                    mid_y = (from_component.end[1] + to_component.start[1]) / 2
-                    current_drawing.add(elm.Line().at(from_component.end).to((mid_x, from_component.end[1])))
-                    current_drawing.add(elm.Line().at((mid_x, from_component.end[1])).to((mid_x, to_component.start[1])))
-                    current_drawing.add(elm.Line().at((mid_x, to_component.start[1])).to(to_component.start))
-            elif connection_type == "dot":
-                # ドット接続
-                current_drawing.add(elm.Dot().at(from_component.end))
-                try:
-                    current_drawing.add(elm.Line().to(to_component.start))
-                except:
-                    # 経由点を作る
-                    mid_x = (from_component.end[0] + to_component.start[0]) / 2
-                    mid_y = (from_component.end[1] + to_component.start[1]) / 2
-                    current_drawing.add(elm.Line().to((mid_x, from_component.end[1])))
-                    current_drawing.add(elm.Line().to((mid_x, to_component.start[1])))
-                    current_drawing.add(elm.Line().to(to_component.start))
+            def resolve_pt(comp, anchors_dict, req, fallbacks):
+                if req:
+                    if req in anchors_dict:
+                        return tuple(anchors_dict[req]), req
+                    raise KeyError(f"Anchor '{req}' not found. Available: {sorted(anchors_dict.keys())}")
+                for fb in fallbacks:
+                    if fb in anchors_dict:
+                        return tuple(anchors_dict[fb]), fb
+                if anchors_dict:
+                    first = next(iter(anchors_dict))
+                    return tuple(anchors_dict[first]), first
+                raise KeyError("Component has no anchors")
             
-            return [TextContent(type="text", text=f"'{from_id}' と '{to_id}' を接続しました")]
+            p_from, used_from = resolve_pt(from_comp, from_anchors, arguments.get("from_anchor"), ["end", "out", "collector", "drain", "center", "start"])
+            p_to, used_to = resolve_pt(to_comp, to_anchors, arguments.get("to_anchor"), ["start", "in2", "in1", "base", "gate", "center", "end"])
+            
+            pts = [p_from]
+            if waypoints:
+                for wp in waypoints:
+                    pts.append((float(wp[0]), float(wp[1])))
+            elif route == "hv":
+                pts.append((p_to[0], p_from[1]))
+            elif route == "vh":
+                pts.append((p_from[0], p_to[1]))
+            elif route == "manhattan":
+                if abs(p_from[0] - p_to[0]) > 1e-6 and abs(p_from[1] - p_to[1]) > 1e-6:
+                    mid_x = (p_from[0] + p_to[0]) / 2.0
+                    pts.append((mid_x, p_from[1]))
+                    pts.append((mid_x, p_to[1]))
+            pts.append(p_to)
+            
+            ls = "--" if dashed else "-"
+            for i in range(len(pts) - 1):
+                if abs(pts[i][0] - pts[i + 1][0]) > 1e-6 or abs(pts[i][1] - pts[i + 1][1]) > 1e-6:
+                    line = elm.Line(ls=ls).at(pts[i]).to(pts[i + 1])
+                    current_drawing.add(line)
+            
+            if connection_type in ("dot", "dot_both"):
+                current_drawing.add(elm.Dot().at(p_from))
+            if connection_type in ("dot_end", "dot_both"):
+                current_drawing.add(elm.Dot().at(p_to))
+            
+            return [TextContent(type="text", text=f"Connected '{from_id}.{used_from}' -> '{to_id}.{used_to}' ({len(pts) - 1} segments)")]
+        
+        elif name == "get_component_anchors":
+            comp_id = arguments["component_id"]
+            if comp_id not in components:
+                return [TextContent(type="text", text=f"Component '{comp_id}' not found")]
+            anchors = getattr(components[comp_id], "absanchors", {})
+            formatted = {k: [round(float(v[0]), 3), round(float(v[1]), 3)] for k, v in anchors.items()}
+            return [TextContent(type="text", text=json.dumps(formatted, ensure_ascii=False))]
+        
+        elif name == "draw_wire":
+            if current_drawing is None:
+                current_drawing = Drawing(show=False)
+            raw_pts = arguments["points"]
+            if len(raw_pts) < 2:
+                return [TextContent(type="text", text="Need at least 2 points")]
+            ls = "--" if arguments.get("dashed") else "-"
+            pts = [(float(p[0]), float(p[1])) for p in raw_pts]
+            for i in range(len(pts) - 1):
+                current_drawing.add(elm.Line(ls=ls).at(pts[i]).to(pts[i + 1]))
+            if arguments.get("dot_start"):
+                current_drawing.add(elm.Dot().at(pts[0]))
+            if arguments.get("dot_end"):
+                current_drawing.add(elm.Dot().at(pts[-1]))
+            return [TextContent(type="text", text=f"Drew wire with {len(pts) - 1} segments")]
+        
+        elif name == "add_label":
+            if current_drawing is None:
+                current_drawing = Drawing(show=False)
+            text = arguments["text"]
+            loc = arguments.get("loc", "top")
+            pos = arguments.get("position")
+            comp_id = arguments.get("component_id")
+            anc = arguments.get("anchor")
+            if comp_id and comp_id in components:
+                anchors = getattr(components[comp_id], "absanchors", {})
+                if anc and anc in anchors:
+                    pt = tuple(anchors[anc])
+                else:
+                    pt = tuple(next(iter(anchors.values())))
+            elif pos and len(pos) >= 2:
+                pt = (float(pos[0]), float(pos[1]))
+            else:
+                pt = (0, 0)
+            current_drawing.add(elm.Label().at(pt).label(text, loc=loc))
+            return [TextContent(type="text", text=f"Added label '{text}' at {pt}")]
         
         elif name == "save_circuit":
             if current_drawing is None:
-                return [TextContent(type="text", text="回路図が作成されていません")]
+                return [TextContent(type="text", text="No circuit created")]
             
             filename = arguments["filename"]
             format_type = arguments.get("format", "svg")
             dpi = arguments.get("dpi", 150)
             
-            # ファイル拡張子を確認・追加
+            # Ensure output filename has the requested extension
             if not filename.endswith(f".{format_type}"):
                 filename = f"{filename}.{format_type}"
             
-            # 絶対パスに変換
             filepath = Path(filename).resolve()
             
             try:
-                # 空の回路図の場合、最小限の要素を追加
                 if len(components) == 0:
-                    # 一時的にドットを追加して軸を定義
-                    temp_dot = current_drawing.add(elm.Dot().at((0, 0)))
+                    current_drawing.add(elm.Dot().at((0, 0)))
                 
-                # 図のサイズとパディングを調整して文字の重複を防ぐ
                 save_args = {
                     "transparent": False,
                     "dpi": dpi
                 }
                 
-                # PNG/PDFの場合のみDPIを適用、SVGは自動的にベクターとして保存
+                # Apply DPI only for raster/PDF output; SVG is vector
                 if format_type in ["png", "pdf"]:
                     save_args["dpi"] = dpi
                 elif format_type == "svg":
-                    # SVGの場合はDPIは不要、必要に応じて他のパラメータを設定
                     save_args.pop("dpi", None)
                 
                 current_drawing.save(str(filepath), **save_args)
-                return [TextContent(type="text", text=f"回路図を '{filepath}' に保存しました")]
+                return [TextContent(type="text", text=f"Saved circuit to '{filepath}'")]
             except Exception as e:
-                return [TextContent(type="text", text=f"保存エラー: {str(e)}")]
+                return [TextContent(type="text", text=f"Save error: {str(e)}")]
         
         elif name == "get_circuit_info":
             if current_drawing is None:
-                return [TextContent(type="text", text="回路図が作成されていません")]
+                return [TextContent(type="text", text="No circuit created")]
             
             info = {
                 "components_count": len(components),
                 "component_ids": list(components.keys()),
-                "drawing_title": getattr(current_drawing, "title", "未設定")
+                "drawing_title": getattr(current_drawing, "title", "unset")
             }
             
-            info_text = f"""
-現在の回路図情報:
-- コンポーネント数: {info['components_count']}
-- コンポーネントID: {', '.join(info['component_ids']) if info['component_ids'] else 'なし'}
-- タイトル: {info['drawing_title']}
-"""
+            info_text = f"""Current circuit info:
+- Components count: {info['components_count']}
+- Component IDs: {', '.join(info['component_ids']) if info['component_ids'] else 'none'}
+- Title: {info['drawing_title']}"""
             
             return [TextContent(type="text", text=info_text)]
         
         elif name == "list_available_components":
-            # 利用可能なモジュールとその名前のマッピング
             modules_to_inspect = [
                 (elm, "elm"),
                 (logic, "logic"),
                 (dsp, "dsp"),
             ]
             
-            components_list = ["--- Schemdraw 全エレメントリスト ---"]
+            components_list = ["--- Schemdraw Available Elements ---"]
             total_elements = 0
             
-            # 各モジュールを順番に処理
-            for module, name in modules_to_inspect:
-                components_list.append(f"\n--- {name} ({module.__name__}) ---")
-                
-                # モジュール内のクラス名（大文字で始まるもの）を取得
+            for module, mod_name in modules_to_inspect:
+                components_list.append(f"\n--- {mod_name} ({module.__name__}) ---")
                 element_list = [e_name for e_name in dir(module) if e_name[0].isupper()]
                 
                 if not element_list:
-                    components_list.append("（このモジュールに公開エレメントはありません）")
+                    components_list.append("(no public elements in this module)")
                     continue
                 
-                # 'モジュール名.エレメント名' の形式で表示
                 for element_name in element_list:
                     element_class = getattr(module, element_name)
                     if isinstance(element_class, type):
-                        components_list.append(f"  - {name}.{element_name}")
+                        components_list.append(f"  - {mod_name}.{element_name}")
                 
                 valid_elements = [e for e in element_list if isinstance(getattr(module, e), type)]
                 total_elements += len(valid_elements)
             
-            components_list.append(f"\n--- 合計 ---")
-            components_list.append(f"全モジュールの合計エレメント数: {total_elements}")
+            components_list.append("\n--- Total ---")
+            components_list.append(f"Total elements across all modules: {total_elements}")
             
             return [TextContent(type="text", text="\n".join(components_list))]
         
         elif name == "add_spacer":
             if current_drawing is None:
-                return [TextContent(type="text", text="回路図が作成されていません")]
+                return [TextContent(type="text", text="No circuit created")]
             
             length = arguments.get("length", 1.0)
             direction = arguments.get("direction", "right")
-            
-            # 方向に応じてスペーサーを追加
             direction_map = {
                 "right": "right",
                 "left": "left",
-                "up": "up", 
+                "up": "up",
                 "down": "down"
             }
-            
             spacer_direction = direction_map.get(direction, "right")
             current_drawing.add(elm.Line(length=length, d=spacer_direction, color='white', lw=0))
             
-            return [TextContent(type="text", text=f"スペーサー（長さ: {length}, 方向: {direction}）を追加しました")]
+            return [TextContent(type="text", text=f"Added spacer (length={length}, direction={direction})")]
         
         elif name == "optimize_layout":
             if current_drawing is None:
-                return [TextContent(type="text", text="回路図が作成されていません")]
+                return [TextContent(type="text", text="No circuit created")]
             
-            # 既存の回路図の設定を最適化
-            current_drawing.config(fontsize=8)     # 小さなフォント
-            
-            return [TextContent(type="text", text="回路図のレイアウトを最適化しました（フォントサイズを調整）")]
+            current_drawing.config(fontsize=8)
+            return [TextContent(type="text", text="Optimized circuit layout (adjusted font size to 8)")]
         
         elif name == "create_loop_circuit":
-            # 新しい回路図を作成
-            current_drawing = Drawing()
+            current_drawing = Drawing(show=False)
             current_drawing.config(fontsize=8)
             components = {}
             
@@ -587,83 +749,58 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[
             circuit_size = arguments.get("size", 3)
             
             if len(component_list) < 2:
-                return [TextContent(type="text", text="ループ回路には最低2つのコンポーネントが必要です")]
+                return [TextContent(type="text", text="A loop circuit requires at least 2 components")]
             
-            # 四角形の各辺の位置を計算
             positions = [
-                (0, 0, "right"),        # 上辺左端（右向き）
-                (circuit_size, 0, "down"),     # 上辺右端（下向き）
-                (circuit_size, -circuit_size, "left"),    # 下辺右端（左向き）
-                (0, -circuit_size, "up")       # 下辺左端（上向き）
+                (0, 0, "right"),                        # Top edge (left -> right)
+                (circuit_size, 0, "down"),              # Right edge (top -> bottom)
+                (circuit_size, -circuit_size, "left"),  # Bottom edge (right -> left)
+                (0, -circuit_size, "up")                # Left edge (bottom -> top)
             ]
             
-            # コンポーネントを配置
             for i, comp_info in enumerate(component_list):
                 if i >= len(positions):
-                    # 4つ以上のコンポーネントの場合は、辺を細分化
                     break
-                    
                 comp_type = comp_info["type"]
                 comp_id = comp_info["id"]
-                
-                # コンポーネントクラスを取得
                 ComponentClass = get_component_class(comp_type)
                 if ComponentClass is None:
                     continue
-                
-                # 位置と方向を設定
                 x, y, direction = positions[i]
-                component_args = {
-                    "at": (x, y),
-                    "d": direction
-                }
-                
-                # ラベルと値を設定
-                if "label" in comp_info and comp_info["label"]:
-                    label = comp_info["label"]
-                    if len(label) > 4:
-                        label = label[:4]
-                    component_args["label"] = label
-                
-                if "value" in comp_info and comp_info["value"]:
-                    value = comp_info["value"]
-                    if len(value) > 4:
-                        value = value[:4]
-                    component_args["value"] = value
-                
-                # コンポーネントを追加
+                component_args = {"at": (x, y), "d": direction}
+                if comp_info.get("label"):
+                    component_args["label"] = comp_info["label"]
+                if comp_info.get("value"):
+                    component_args["value"] = comp_info["value"]
                 component = current_drawing.add(ComponentClass(**component_args))
                 components[comp_id] = component
             
-            # コンポーネント間を接続してループを作成
             comp_ids = [comp["id"] for comp in component_list]
             for i in range(len(comp_ids)):
                 if comp_ids[i] in components and comp_ids[(i + 1) % len(comp_ids)] in components:
                     from_comp = components[comp_ids[i]]
                     to_comp = components[comp_ids[(i + 1) % len(comp_ids)]]
-                    
                     try:
                         current_drawing.add(elm.Line().at(from_comp.end).to(to_comp.start))
-                    except:
-                        # 直接接続できない場合はスキップ
+                    except Exception:
                         pass
             
-            return [TextContent(type="text", text=f"四角形のループ回路を作成しました（{len(component_list)}個のコンポーネント）")]
+            return [TextContent(type="text", text=f"Created rectangular loop circuit ({len(component_list)} components)")]
         
         else:
-            return [TextContent(type="text", text=f"未知のツール: {name}")]
+            return [TextContent(type="text", text=f"Unknown tool: {name}")]
     
     except Exception as e:
-        return [TextContent(type="text", text=f"エラーが発生しました: {str(e)}")]
+        return [TextContent(type="text", text=f"Error: {str(e)}")]
 
 
 async def main():
-    """メイン関数"""
+    """Main entry point."""
     
-    # 初期化時に空の回路図を作成
+    # Initialize an empty circuit drawing at startup
     reset_drawing()
     
-    # STDIOでサーバーを実行
+    # Run the MCP server over stdio
     async with stdio_server() as (read_stream, write_stream):
         await server.run(
             read_stream,
