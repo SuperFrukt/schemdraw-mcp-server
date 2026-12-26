@@ -226,7 +226,7 @@ def _check_unconnected_pins(tol: float = 0.08) -> dict[str, list]:
         raw_pts = wire.get("points", [])
         if len(raw_pts) < 2:
             continue
-        pts = [(float(p[0]), float(p[1])) for p in raw_pts]
+        pts = [_resolve_point_spec(p) for p in raw_pts]
         # Skip zero-length dot markers such as [[x, y], [x, y]]
         if all(_point_dist(pts[0], p) < 1e-6 for p in pts[1:]):
             continue
@@ -392,6 +392,40 @@ def _resolve_anchor_point(
     raise KeyError("Component has no anchors")
 
 
+def _resolve_point_spec(pt_spec: Any) -> tuple[float, float]:
+    """Resolve [x, y], {'ref': 'Id.anchor', 'dx': 0, 'dy': 0}, or {'ref_x': 'Id.a', 'ref_y': 'Id.b', 'dx': 0, 'dy': 0}."""
+    if isinstance(pt_spec, dict):
+        dx = float(pt_spec.get("dx", 0.0))
+        dy = float(pt_spec.get("dy", 0.0))
+
+        def lookup(ref_str: str) -> tuple[float, float]:
+            if "." not in ref_str:
+                raise ValueError(f"Invalid ref '{ref_str}'; expected 'ComponentId.anchor'")
+            cid, anc = ref_str.split(".", 1)
+            if cid not in components:
+                raise ValueError(f"Point ref component '{cid}' not found")
+            anchors = getattr(components[cid], "absanchors", {})
+            if anc not in anchors:
+                raise KeyError(f"Anchor '{anc}' not found on '{cid}'. Available: {sorted(anchors.keys())}")
+            b = anchors[anc]
+            return (float(b[0]), float(b[1]))
+
+        if "ref_x" in pt_spec or "ref_y" in pt_spec:
+            px = lookup(pt_spec["ref_x"])[0] if "ref_x" in pt_spec else float(pt_spec.get("x", 0.0))
+            py = lookup(pt_spec["ref_y"])[1] if "ref_y" in pt_spec else float(pt_spec.get("y", 0.0))
+            return (px + dx, py + dy)
+
+        ref = pt_spec.get("ref", "")
+        if ref:
+            bx, by = lookup(ref)
+            return (bx + dx, by + dy)
+        cid = pt_spec.get("component", "")
+        anc = pt_spec.get("anchor", "")
+        bx, by = lookup(f"{cid}.{anc}")
+        return (bx + dx, by + dy)
+    return (float(pt_spec[0]), float(pt_spec[1]))
+
+
 def _do_connect_components(arguments: dict[str, Any]) -> str:
     if current_drawing is None:
         raise ValueError("No circuit created")
@@ -428,7 +462,7 @@ def _do_connect_components(arguments: dict[str, Any]) -> str:
     pts = [p_from]
     if waypoints:
         for wp in waypoints:
-            pts.append((float(wp[0]), float(wp[1])))
+            pts.append(_resolve_point_spec(wp))
     elif route == "hv":
         pts.append((p_to[0], p_from[1]))
     elif route == "vh":
@@ -477,7 +511,7 @@ def _do_draw_wire(arguments: dict[str, Any]) -> str:
         raise ValueError("Need at least 2 points")
     dashed = bool(arguments.get("dashed", False))
     ls = "--" if dashed else "-"
-    pts = [(float(p[0]), float(p[1])) for p in raw_pts]
+    pts = [_resolve_point_spec(p) for p in raw_pts]
     seg_count = 0
     for i in range(len(pts) - 1):
         current_drawing.add(elm.Line(ls=ls).at(pts[i]).to(pts[i + 1]))
