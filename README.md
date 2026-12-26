@@ -10,6 +10,7 @@ Forked from [`fukayatti/schemdraw-mcp-server`](https://github.com/fukayatti/sche
 
 ## Features
 
+- **IEC / GOST Default Style**: Uses rectangular IEC resistors (`STYLE_IEC`, matching Russian GOST 2.728-74) by default, with an optional `style: "ieee"` parameter for zigzag resistors.
 - **Batch Circuit Building & Automatic Checks**: Build an entire circuit in one `build_circuit` JSON call, inspect it with `get_circuit_state`, and automatically catch `unconnected_pins` and `dangling_wires` before exporting.
 - **Full Schemdraw Element Support**: Dynamically exposes elements from `schemdraw.elements`, `schemdraw.logic`, and `schemdraw.dsp`.
 - **Multi-Pin Anchor Wiring**: Connect op-amps (`in1`, `in2`, `out`), BJTs (`base`, `collector`, `emitter`), MOSFETs (`gate`, `drain`, `source`), and any other element by anchor name.

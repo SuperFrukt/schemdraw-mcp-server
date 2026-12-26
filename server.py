@@ -36,6 +36,7 @@ component_types: dict[str, str] = {}
 circuit_state: dict[str, Any] = {
     "title": "",
     "fontsize": 9,
+    "style": "iec",
     "components": [],
     "connections": [],
     "wires": [],
@@ -90,9 +91,25 @@ LABEL_LOC_MAP = {
 }
 
 
-def reset_drawing(title: str = "", fontsize: float = 9):
+def _apply_style(style: str = "iec") -> str:
+    """Apply schemdraw element style ('iec'/'gost' -> STYLE_IEC, 'ieee' -> STYLE_IEEE)."""
+    global _component_map_cache
+    norm = (style or "iec").lower()
+    if norm in ("ieee", "ansi", "us"):
+        elm.style(elm.STYLE_IEEE)
+        applied = "ieee"
+    else:
+        # Default: IEC (rectangular resistors, matching Russian GOST 2.728-74)
+        elm.style(elm.STYLE_IEC)
+        applied = "iec"
+    _component_map_cache = None
+    return applied
+
+
+def reset_drawing(title: str = "", fontsize: float = 9, style: str = "iec"):
     """Reset the active circuit drawing and all tracked state."""
     global current_drawing, components, component_types, circuit_state, wire_segments, label_points, dot_points
+    applied_style = _apply_style(style)
     current_drawing = Drawing(show=False)
     current_drawing.config(fontsize=fontsize)
     if title:
@@ -102,6 +119,7 @@ def reset_drawing(title: str = "", fontsize: float = 9):
     circuit_state = {
         "title": title,
         "fontsize": fontsize,
+        "style": applied_style,
         "components": [],
         "connections": [],
         "wires": [],
@@ -305,9 +323,9 @@ def _ensure_drawing():
         reset_drawing()
 
 
-def _do_create_circuit(title: str = "", fontsize: float = 9) -> str:
-    reset_drawing(title=title, fontsize=fontsize)
-    return f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize})"
+def _do_create_circuit(title: str = "", fontsize: float = 9, style: str = "iec") -> str:
+    reset_drawing(title=title, fontsize=fontsize, style=style)
+    return f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize}, style={circuit_state['style']})"
 
 
 def _do_add_component(arguments: dict[str, Any]) -> str:
@@ -754,6 +772,11 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {
                     "title": {"type": "string", "description": "Optional circuit title"},
                     "fontsize": {"type": "number", "description": "Optional base font size (default: 9)"},
+                    "style": {
+                        "type": "string",
+                        "enum": ["iec", "gost", "ieee"],
+                        "description": "Symbol standard: 'iec'/'gost' (rectangular resistors, default) or 'ieee' (zigzag resistors)",
+                    },
                     "components": {
                         "type": "array",
                         "description": "List of component specs (same fields as add_component; accepts type/id aliases)",
@@ -811,6 +834,11 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {
                     "title": {"type": "string", "description": "Optional circuit title"},
                     "fontsize": {"type": "number", "description": "Optional base font size (default: 9)"},
+                    "style": {
+                        "type": "string",
+                        "enum": ["iec", "gost", "ieee"],
+                        "description": "Symbol standard: 'iec'/'gost' (rectangular resistors, default) or 'ieee' (zigzag resistors)",
+                    },
                     "size": {
                         "type": "array",
                         "items": {"type": "number"},
@@ -1035,6 +1063,7 @@ async def handle_call_tool(
             _do_create_circuit(
                 title=arguments.get("title", ""),
                 fontsize=arguments.get("fontsize", 9),
+                style=arguments.get("style", "iec"),
             )
             comp_list = arguments.get("components") or []
             conn_list = arguments.get("connections") or []
@@ -1062,6 +1091,7 @@ async def handle_call_tool(
             warnings = _check_unconnected_pins()
             result = {
                 "status": "ok",
+                "style": circuit_state.get("style", "iec"),
                 "components_count": len(components),
                 "connections_count": len(conn_list),
                 "wires_count": len(wire_list),
@@ -1091,6 +1121,7 @@ async def handle_call_tool(
             state = {
                 "title": circuit_state["title"],
                 "fontsize": circuit_state["fontsize"],
+                "style": circuit_state.get("style", "iec"),
                 "components": comp_entries,
                 "connections": circuit_state["connections"],
                 "wires": circuit_state["wires"],
@@ -1103,6 +1134,7 @@ async def handle_call_tool(
             msg = _do_create_circuit(
                 title=arguments.get("title", ""),
                 fontsize=arguments.get("fontsize", 9),
+                style=arguments.get("style", "iec"),
             )
             return [TextContent(type="text", text=msg)]
 
