@@ -1,0 +1,11 @@
+{
+  "name": "schemdraw",
+  "displayName": "Schemdraw Inline",
+  "description": "Local electrical schematic generator using schemdraw MCP. Builds SVG/PNG circuit diagrams (including op-amps, transistors, filters, and DACs) and embeds them inline in chat responses.",
+  "version": "0.2.0",
+  "suggestedPrompts": [
+    "Draw an LED indicator circuit with a current-limiting resistor and embed it inline",
+    "Show an example of an RC low-pass filter schematic with labeled values",
+    "Create a 4-bit R-2R DAC connected to a Sallen-Key low-pass filter"
+  ]
+}

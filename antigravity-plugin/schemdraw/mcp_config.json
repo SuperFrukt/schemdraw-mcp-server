@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "schemdraw": {
+      "command": "/path/to/schemdraw-mcp-server/.venv/bin/python",
+      "args": [
+        "/path/to/schemdraw-mcp-server/server.py"
+      ]
+    }
+  }
+}

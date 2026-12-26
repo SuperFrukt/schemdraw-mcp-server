@@ -77,6 +77,19 @@ python server.py
 | `list_available_components` | List all dynamically discovered `schemdraw` elements. |
 | `save_circuit` | Save the active diagram to `svg`, `png`, or `pdf` (with optional `dpi`). |
 
+## Antigravity Plugin
+
+This repository also includes a ready-to-use Google Antigravity plugin under `antigravity-plugin/schemdraw/` that bundles:
+- `mcp_config.json` (template — update with your local `.venv` and `server.py` paths)
+- `skills/schemdraw-inline/SKILL.md` (workflow for building, visually verifying, and embedding SVGs inline in chat via `<agent-embed>`)
+- `rules/AGENTS.md` (auto-activates the skill for schematic requests)
+
+### Install the Plugin
+- **Global (all projects):** copy `antigravity-plugin/schemdraw` to `~/.gemini/config/plugins/schemdraw` (Windows: `%USERPROFILE%\.gemini\config\plugins\schemdraw`).
+- **Workspace only:** copy `antigravity-plugin/schemdraw` to `<your-project>/.agents/plugins/schemdraw`.
+
+Update `mcp_config.json` with your absolute paths (on Windows, use `.venv\\Scripts\\python.exe`).
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) if included, or the original upstream repository.
