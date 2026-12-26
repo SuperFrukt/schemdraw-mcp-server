@@ -340,7 +340,17 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
     if ComponentClass is None:
         raise ValueError(f"Unknown component type: {component_type}")
 
-    elem = ComponentClass()
+    init_kwargs: dict[str, Any] = {}
+    ctype_lower = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
+    if ctype_lower == "opamp":
+        # Default leads=True so op-amp pins have clean horizontal stubs and
+        # vertical wires never hug the triangle edge.
+        init_kwargs["leads"] = bool(arguments.get("leads", True))
+    elif ctype_lower in ("bjtnpn", "bjtpnp", "bjt", "bjt2", "bjtnpn2", "bjtpnp2", "jfetn", "jfetp", "jfet"):
+        # Default circle=True in IEC/GOST style to match Russian schematics
+        default_circle = circuit_state.get("style", "iec") == "iec"
+        init_kwargs["circle"] = bool(arguments.get("circle", default_circle))
+    elem = ComponentClass(**init_kwargs)
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
@@ -805,6 +815,8 @@ async def handle_list_tools() -> list[Tool]:
                                 "direction": {"type": "string", "enum": ["right", "left", "up", "down"]},
                                 "flip": {"type": "boolean"},
                                 "reverse": {"type": "boolean"},
+                                "leads": {"type": "boolean"},
+                                "circle": {"type": "boolean"},
                                 "length": {"type": "number"},
                             },
                         },
@@ -949,6 +961,8 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "flip": {"type": "boolean", "description": "Flip component (e.g. opamp so '+' is on top)"},
                     "reverse": {"type": "boolean", "description": "Reverse component polarity/orientation"},
+                    "leads": {"type": "boolean", "description": "Include horizontal pin leads on op-amp (default: true)"},
+                    "circle": {"type": "boolean", "description": "Draw transistor circle enclosure (default: true in iec/gost style)"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
                 "required": ["component_type", "component_id"],
