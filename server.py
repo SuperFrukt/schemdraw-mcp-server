@@ -19,6 +19,13 @@ import schemdraw.elements as elm
 import schemdraw.logic as logic
 import schemdraw.dsp as dsp
 from schemdraw import Drawing
+from custom_symbols import (
+    SmartIc,
+    build_custom_element,
+    build_ic_kwargs,
+    default_strict_symbols,
+    discover_symbol_renderer,
+)
 from mcp.server.models import InitializationOptions
 from mcp.server import NotificationOptions, Server
 from mcp.server.stdio import stdio_server
@@ -38,6 +45,7 @@ circuit_state: dict[str, Any] = {
     "title": "",
     "fontsize": 9,
     "style": "iec",
+    "strict_symbols": default_strict_symbols(),
     "components": [],
     "connections": [],
     "wires": [],
@@ -48,6 +56,7 @@ label_points: list[tuple[float, float]] = []
 dot_points: list[tuple[float, float]] = []
 custom_modules: dict[str, dict[str, Any]] = {}
 custom_aliases: dict[str, str] = {}
+custom_renderers: dict[str, tuple[str, Any]] = {}
 _custom_libs_loaded: bool = False
 _component_map_cache = None
 
@@ -110,10 +119,16 @@ def _apply_style(style: str = "iec") -> str:
     return applied
 
 
-def reset_drawing(title: str = "", fontsize: float = 9, style: str = "iec"):
+def reset_drawing(
+    title: str = "",
+    fontsize: float = 9,
+    style: str = "iec",
+    strict_symbols: bool | None = None,
+):
     """Reset the active circuit drawing and all tracked state."""
     global current_drawing, components, component_types, circuit_state, wire_segments, label_points, dot_points
     applied_style = _apply_style(style)
+    eff_strict = default_strict_symbols() if strict_symbols is None else bool(strict_symbols)
     current_drawing = Drawing(show=False)
     current_drawing.config(fontsize=fontsize)
     if title:
@@ -124,6 +139,7 @@ def reset_drawing(title: str = "", fontsize: float = 9, style: str = "iec"):
         "title": title,
         "fontsize": fontsize,
         "style": applied_style,
+        "strict_symbols": eff_strict,
         "components": [],
         "connections": [],
         "wires": [],
@@ -154,11 +170,12 @@ def _build_component_map():
 
 def _load_custom_libraries(force: bool = False):
     """Load optional custom module definitions from JSON libraries (libraries/*.json and SCHEMDRAW_LIBS)."""
-    global custom_modules, custom_aliases, _custom_libs_loaded
+    global custom_modules, custom_aliases, custom_renderers, _custom_libs_loaded
     if _custom_libs_loaded and not force:
         return
     custom_modules = {}
     custom_aliases = {}
+    custom_renderers = {}
     _custom_libs_loaded = True
 
     json_files: list[Path] = []
@@ -197,6 +214,9 @@ def _load_custom_libraries(force: bool = False):
                 continue
             key = str(mod_name).lower()
             custom_modules[key] = spec
+            renderer = discover_symbol_renderer(str(mod_name), spec, resolved)
+            if renderer is not None:
+                custom_renderers[key] = renderer
             for alias in spec.get("aliases", []) or []:
                 if isinstance(alias, str) and alias.strip():
                     custom_aliases[alias.lower()] = key
@@ -208,6 +228,14 @@ def _get_custom_module(component_type: str) -> dict[str, Any] | None:
     key = component_type.lower()
     key = custom_aliases.get(key, key)
     return custom_modules.get(key)
+
+
+def _get_custom_renderer(component_type: str) -> tuple[str, Any] | None:
+    """Look up an optional extended-symbol Python renderer by module name or alias."""
+    _load_custom_libraries()
+    key = component_type.lower()
+    key = custom_aliases.get(key, key)
+    return custom_renderers.get(key)
 
 
 def get_component_class(component_type: str):
@@ -385,9 +413,17 @@ def _ensure_drawing():
         reset_drawing()
 
 
-def _do_create_circuit(title: str = "", fontsize: float = 9, style: str = "iec") -> str:
-    reset_drawing(title=title, fontsize=fontsize, style=style)
-    return f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize}, style={circuit_state['style']})"
+def _do_create_circuit(
+    title: str = "",
+    fontsize: float = 9,
+    style: str = "iec",
+    strict_symbols: bool | None = None,
+) -> str:
+    reset_drawing(title=title, fontsize=fontsize, style=style, strict_symbols=strict_symbols)
+    return (
+        f"Created new circuit{f': {title}' if title else ''} "
+        f"(fontsize={fontsize}, style={circuit_state['style']}, strict_symbols={circuit_state['strict_symbols']})"
+    )
 
 
 def _collect_used_pins(
@@ -459,8 +495,9 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         raise ValueError("add_component requires component_type (or type) and component_id (or id)")
 
     custom_spec = _get_custom_module(component_type)
+    custom_renderer = _get_custom_renderer(component_type) if custom_spec is not None else None
     if custom_spec is not None:
-        ComponentClass = elm.Ic
+        ComponentClass = SmartIc
         ctype_lower = "ic"
     else:
         ComponentClass = get_component_class(component_type)
@@ -468,8 +505,24 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
             raise ValueError(f"Unknown component type: {component_type}")
         ctype_lower = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
 
+    eff_strict = (
+        bool(arguments["strict_symbols"])
+        if arguments.get("strict_symbols") is not None
+        else bool(circuit_state.get("strict_symbols", default_strict_symbols()))
+    )
+    label = arguments.get("label") if arguments.get("label") is not None else (custom_spec.get("label") if custom_spec else None)
+    value = arguments.get("value")
+    label_loc = arguments.get("label_loc")
+    explicit_label_loc = bool(label_loc)
+    combined_label: str | None = None
+    if label and value:
+        combined_label = f"{label}\n{value}"
+    elif label:
+        combined_label = str(label)
+    elif value:
+        combined_label = str(value)
+
     init_kwargs: dict[str, Any] = {}
-    ic_clk_pins: list[tuple[str, str]] = []
     eff_pins = arguments.get("pins") if arguments.get("pins") is not None else (custom_spec.get("pins") if custom_spec else None)
     eff_size = arguments.get("size") if arguments.get("size") is not None else (custom_spec.get("size") if custom_spec else None)
     eff_leadlen = arguments.get("leadlen") if arguments.get("leadlen") is not None else (custom_spec.get("leadlen") if custom_spec else None)
@@ -482,41 +535,46 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         elif custom_spec.get("hide_unused_pins") and used_pins:
             eff_pins = _filter_and_reslot_pins(eff_pins, used_pins)
 
-    if ctype_lower == "opamp":
+    used_builder = False
+    if custom_spec is not None:
+        elem = build_custom_element(
+            spec=custom_spec,
+            eff_pins=eff_pins,
+            eff_size=eff_size,
+            eff_leadlen=eff_leadlen,
+            resolved_label=combined_label,
+            explicit_label_loc=explicit_label_loc,
+            renderer=custom_renderer,
+            strict_symbols=eff_strict,
+        )
+        used_builder = (
+            custom_renderer is not None
+            and not eff_strict
+            and custom_renderer[0] == "builder"
+            and not isinstance(elem, SmartIc)
+        )
+    elif ctype_lower == "opamp":
         # Default leads=True so op-amp pins have clean horizontal stubs and
         # vertical wires never hug the triangle edge.
         init_kwargs["leads"] = bool(arguments.get("leads", True))
+        elem = ComponentClass(**init_kwargs)
     elif ctype_lower in ("bjtnpn", "bjtpnp", "bjt", "bjt2", "bjtnpn2", "bjtpnp2", "jfetn", "jfetp", "jfet"):
         # Default circle=True in IEC/GOST style to match Russian schematics
         default_circle = circuit_state.get("style", "iec") == "iec"
         init_kwargs["circle"] = bool(arguments.get("circle", default_circle))
+        elem = ComponentClass(**init_kwargs)
     elif ctype_lower == "ic" and eff_pins:
-        ic_pins = []
-        for p in eff_pins:
-            side = p.get("side", "L")
-            pin_kwargs: dict[str, Any] = {
-                "name": p.get("name"),
-                "side": side,
-            }
-            if p.get("pin") is not None:
-                pin_kwargs["pin"] = str(p["pin"])
-            if p.get("slot") is not None:
-                pin_kwargs["slot"] = str(p["slot"])
-            if p.get("pos") is not None:
-                pin_kwargs["pos"] = float(p["pos"])
-            if p.get("invert"):
-                pin_kwargs["invert"] = True
-            if p.get("decoration") in ("underline", "overline"):
-                pin_kwargs["decoration"] = str(p["decoration"])
-            if p.get("clk") and p.get("name"):
-                ic_clk_pins.append((str(p["name"]), side))
-            ic_pins.append(elm.IcPin(**pin_kwargs))
-        init_kwargs["pins"] = ic_pins
-        if eff_size and len(eff_size) >= 2:
-            init_kwargs["size"] = (float(eff_size[0]), float(eff_size[1]))
-        if eff_leadlen is not None:
-            init_kwargs["leadlen"] = float(eff_leadlen)
-    elem = ComponentClass(**init_kwargs)
+        ic_kwargs, ic_clk_pins, leadlen_val = build_ic_kwargs(eff_pins, eff_size, eff_leadlen)
+        elem = SmartIc(
+            clk_pins=ic_clk_pins,
+            leadlen_val=leadlen_val,
+            active_pins=eff_pins,
+            resolved_label=combined_label,
+            explicit_label_loc=explicit_label_loc,
+            **ic_kwargs,
+        )
+    else:
+        elem = ComponentClass(**init_kwargs)
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
@@ -576,50 +634,19 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
             elem = elem.at(pt)
             resolved_pos = [round(float(pt[0]), 3), round(float(pt[1]), 3)]
 
-    label = arguments.get("label") if arguments.get("label") is not None else (custom_spec.get("label") if custom_spec else None)
-    value = arguments.get("value")
-    label_loc = arguments.get("label_loc")
     if label_loc:
         mapped_loc = LABEL_LOC_MAP.get(direction, {}).get(label_loc, label_loc)
         lbl_kwargs = {"loc": mapped_loc}
-    elif custom_spec is not None and label:
+    elif custom_spec is not None and combined_label:
         lbl_kwargs = {"loc": "center"}
     else:
         lbl_kwargs = {}
-    if label and value:
-        elem = elem.label(f"{label}\n{value}", **lbl_kwargs)
-    elif label:
-        elem = elem.label(label, **lbl_kwargs)
-    elif value:
-        elem = elem.label(value, **lbl_kwargs)
+    if combined_label and (not used_builder or explicit_label_loc):
+        elem = elem.label(combined_label, **lbl_kwargs)
 
     component = current_drawing.add(elem)
     components[component_id] = component
     component_types[component_id] = "ic" if custom_spec is not None else component_type
-
-    # Draw crisp edge-triggered clock triangles for IC pins marked clk=True
-    if ic_clk_pins:
-        leadlen = float(eff_leadlen if eff_leadlen is not None else 0.5)
-        t_sz = 0.18
-        abs_anc = getattr(component, "absanchors", {})
-        for pname, side in ic_clk_pins:
-            if pname not in abs_anc:
-                continue
-            px, py = float(abs_anc[pname][0]), float(abs_anc[pname][1])
-            if side == "L":
-                bx = px + leadlen
-                pts = [(bx, py + t_sz), (bx + t_sz * 1.1, py), (bx, py - t_sz)]
-            elif side == "R":
-                bx = px - leadlen
-                pts = [(bx, py + t_sz), (bx - t_sz * 1.1, py), (bx, py - t_sz)]
-            elif side == "T":
-                by = py - leadlen
-                pts = [(px - t_sz, by), (px, by - t_sz * 1.1), (px + t_sz, by)]
-            else:  # B
-                by = py + leadlen
-                pts = [(px - t_sz, by), (px, by + t_sz * 1.1), (px + t_sz, by)]
-            current_drawing.add(elm.Line().at(pts[0]).to(pts[1]))
-            current_drawing.add(elm.Line().at(pts[1]).to(pts[2]))
 
     spec: dict[str, Any] = {
         "id": component_id,
@@ -627,7 +654,7 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         "direction": direction,
         "position": resolved_pos,
     }
-    for opt_key in ("label", "value", "label_loc", "anchor", "at_component", "at_anchor", "flip", "reverse", "length"):
+    for opt_key in ("label", "value", "label_loc", "anchor", "at_component", "at_anchor", "flip", "reverse", "length", "strict_symbols"):
         if arguments.get(opt_key) is not None:
             spec[opt_key] = arguments[opt_key]
     circuit_state["components"].append(spec)
@@ -985,6 +1012,10 @@ async def handle_list_tools() -> list[Tool]:
                         "enum": ["iec", "gost", "ieee"],
                         "description": "Symbol standard: 'iec'/'gost' (rectangular resistors, default) or 'ieee' (zigzag resistors)",
                     },
+                    "strict_symbols": {
+                        "type": "boolean",
+                        "description": "If true, render custom library modules as plain strict rectangles ignoring companion Python extended-symbol scripts (default: false, or SCHEMDRAW_STRICT_SYMBOLS env var)",
+                    },
                     "append": {
                         "type": "boolean",
                         "description": "If true, append to the existing circuit instead of resetting it (useful for splitting large 40+ element schematics into 2-3 batches)",
@@ -1023,6 +1054,7 @@ async def handle_list_tools() -> list[Tool]:
                                 "size": {"type": "array", "items": {"type": "number"}},
                                 "leadlen": {"type": "number"},
                                 "show_pins": {"type": "array", "items": {"type": "string"}},
+                                "strict_symbols": {"type": "boolean"},
                                 "length": {"type": "number"},
                             },
                         },
@@ -1118,6 +1150,10 @@ async def handle_list_tools() -> list[Tool]:
                         "enum": ["iec", "gost", "ieee"],
                         "description": "Symbol standard: 'iec'/'gost' (rectangular resistors, default) or 'ieee' (zigzag resistors)",
                     },
+                    "strict_symbols": {
+                        "type": "boolean",
+                        "description": "If true, render custom library modules as plain strict rectangles ignoring Python extended-symbol scripts (default: false, or SCHEMDRAW_STRICT_SYMBOLS env var)",
+                    },
                     "size": {
                         "type": "array",
                         "items": {"type": "number"},
@@ -1177,6 +1213,7 @@ async def handle_list_tools() -> list[Tool]:
                     "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic'"},
                     "leadlen": {"type": "number", "description": "Pin lead length for type='ic'"},
                     "show_pins": {"type": "array", "items": {"type": "string"}, "description": "Optional pin name subset to display for custom library modules"},
+                    "strict_symbols": {"type": "boolean", "description": "If true, force plain strict rectangular rendering for this custom module even if an extended Python symbol script exists"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
                 "required": ["component_type", "component_id"],
@@ -1367,6 +1404,7 @@ async def handle_call_tool(
                     title=arguments.get("title", ""),
                     fontsize=arguments.get("fontsize", 9),
                     style=arguments.get("style", "iec"),
+                    strict_symbols=arguments.get("strict_symbols"),
                 )
 
             used_pins_map = _collect_used_pins(comp_list, conn_list, wire_list, lbl_list)
@@ -1392,6 +1430,7 @@ async def handle_call_tool(
             result = {
                 "status": "ok",
                 "style": circuit_state.get("style", "iec"),
+                "strict_symbols": circuit_state.get("strict_symbols", False),
                 "components_count": len(components),
                 "connections_count": len(conn_list),
                 "wires_count": len(wire_list),
@@ -1422,6 +1461,7 @@ async def handle_call_tool(
                 "title": circuit_state["title"],
                 "fontsize": circuit_state["fontsize"],
                 "style": circuit_state.get("style", "iec"),
+                "strict_symbols": circuit_state.get("strict_symbols", False),
                 "components": comp_entries,
                 "connections": circuit_state["connections"],
                 "wires": circuit_state["wires"],
@@ -1435,6 +1475,7 @@ async def handle_call_tool(
                 title=arguments.get("title", ""),
                 fontsize=arguments.get("fontsize", 9),
                 style=arguments.get("style", "iec"),
+                strict_symbols=arguments.get("strict_symbols"),
             )
             return [TextContent(type="text", text=msg)]
 
@@ -1499,8 +1540,9 @@ async def handle_call_tool(
                     desc = spec.get("description", "")
                     aliases = spec.get("aliases", [])
                     suffix = f" (aliases: {', '.join(aliases)})" if aliases else ""
+                    ext_tag = " [extended symbol]" if mod_name in custom_renderers else ""
                     desc_part = f": {desc}" if desc else ""
-                    components_list.append(f"  - custom.{mod_name}{desc_part}{suffix}")
+                    components_list.append(f"  - custom.{mod_name}{desc_part}{suffix}{ext_tag}")
                 total_elements += len(custom_modules)
             components_list.append("\n--- Total ---")
             components_list.append(f"Total elements across all modules: {total_elements}")

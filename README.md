@@ -66,10 +66,10 @@ python server.py
 
 | Tool | Description |
 | :--- | :--- |
-| `build_circuit` | Build an entire circuit in one batch call (`components`, `connections`, `wires`, `labels`, `save`) and return `warnings` (`unconnected_pins`, `dangling_wires`). |
+| `build_circuit` | Build an entire circuit in one batch call (`components`, `connections`, `wires`, `labels`, `save`, optional `style` and `strict_symbols`) and return `warnings` (`unconnected_pins`, `dangling_wires`, `label_overlaps`). |
 | `get_circuit_state` | Return the full JSON state of the active circuit (components, anchors, connections, wires, labels) plus `warnings` for inspection or targeted fixes. |
-| `create_circuit` | Create a new circuit diagram with optional `title` and `fontsize`. |
-| `add_component` | Add any `schemdraw` element with `position` or `at_component`/`at_anchor`, `anchor`, `direction`, `flip`, `reverse`, `length`, `label`, `value`, and screen-space `label_loc`. |
+| `create_circuit` | Create a new circuit diagram with optional `title`, `fontsize`, `style`, and `strict_symbols`. |
+| `add_component` | Add any `schemdraw` element with `position` or `at_component`/`at_anchor`, `anchor`, `direction`, `flip`, `reverse`, `length`, `label`, `value`, screen-space `label_loc`, and optional `strict_symbols`. |
 | `connect_components` | Wire two components by `from_anchor` / `to_anchor` using `straight`, `hv`, `vh`, `manhattan`, or custom `waypoints`, with `wire`, `dot`, `dot_end`, or `dot_both` styles. |
 | `get_component_anchors` | Return exact `[x, y]` coordinates of every anchor on a placed component. |
 | `draw_wire` | Draw a polyline wire/bus through explicit `[x, y]` points (optional `dot_start`, `dot_end`, `dashed`). |
@@ -83,16 +83,26 @@ python server.py
 
 ## Custom Module Libraries
 
-You can define optional, reusable block modules (Arduino boards, displays, sensors, mux ICs, etc.) in plain JSON with active-low bubbles (`invert: true`), edge-triggered clock triangles (`clk: true`), and optional automatic hiding of unconnected pins (`hide_unused_pins: true`).
+You can define optional, reusable block modules (Arduino boards, displays, sensors, mux ICs, etc.) in plain JSON with active-low bubbles (`invert: true`), edge-triggered clock triangles (`clk: true`), optional automatic hiding of unconnected pins (`hide_unused_pins: true`), and optional companion Python scripts for richer extended symbols (GOST/IEC UGO).
 
-- **Default folder:** any `*.json` file placed in `libraries/` is loaded automatically (includes the starter pack `libraries/arduino_kit.json` with **26** modules: boards `arduino_nano`, `arduino_uno`, `esp32_devkit`; displays `lcd1602_i2c`, `oled_ssd1306_i2c`, `tm1637_4digit`; controls `rotary_encoder`, `joystick_2axis`; sensors `hc_sr04`, `dht22`, `bme280_i2c`, `ds18b20_mod`, `mpu6050`; converters/power/RTC `ads1115`, `mcp4725`, `ds3231_rtc`, `buck_lm2596`, `level_shifter_4ch`; drivers/logic/comms `relay_1ch`, `l298n`, `a4988`, `servo_sg90`, `cd4051`, `74hc595`, `sd_card_spi`, `hc05_bt`). Set `SCHEMDRAW_DISABLE_DEFAULT_LIBS=1` to skip default libraries.
+- **Default folder:** any `*.json` file placed in `libraries/` is loaded automatically (includes the starter pack `libraries/arduino_kit.json` with **27** modules: boards `arduino_nano`, `arduino_uno`, `esp32_devkit`; displays `nokia_5110_lcd`, `lcd1602_i2c`, `oled_ssd1306_i2c`, `tm1637_4digit`; controls `rotary_encoder`, `joystick_2axis`; sensors `hc_sr04`, `dht22`, `bme280_i2c`, `ds18b20_mod`, `mpu6050`; converters/power/RTC `ads1115`, `mcp4725`, `ds3231_rtc`, `buck_lm2596`, `level_shifter_4ch`; drivers/logic/comms `relay_1ch`, `l298n`, `a4988`, `servo_sg90`, `cd4051`, `74hc595`, `sd_card_spi`, `hc05_bt`). Set `SCHEMDRAW_DISABLE_DEFAULT_LIBS=1` to skip default libraries.
 - **Extra libraries:** pass file or directory paths via the `SCHEMDRAW_LIBS` environment variable (separated by `;` on Windows or `:` on Linux/macOS).
 - **Per-module `hide_unused_pins`:** set `"hide_unused_pins": true` on high-pin-count boards/ICs (like `arduino_nano`, `arduino_uno`, `esp32_devkit`, `ads1115`, `l298n`, `a4988`, `74hc595`) so `build_circuit` renders and evenly spaces **only** the pins actually connected on the schematic. Small modules (`hide_unused_pins: false` or omitted) always display all of their pins.
+- **Extended Python symbol scripts (enabled by default):** pair a JSON library with Python drawing scripts discovered automatically in priority order:
+  1. Explicit `"script": "relative/or/abs.py"` field on the module entry in JSON.
+  2. Per-module script `<lib_dir>/<lib_stem>/<module_name>.py` exporting `draw(ctx)` (or `build(spec, pins, size, label, leadlen)`).
+  3. Companion library script `<lib_dir>/<lib_stem>.py` exporting `SYMBOLS = {"<mod>": draw_fn}` / `draw_<mod>(ctx)` (or `BUILDERS` / `build_<mod>`).
+  `ctx` exposes `ctx.safe_rect()`, `ctx.w`, `ctx.h`, `ctx.label`, `ctx.rect()`, `ctx.line()`, `ctx.poly()`, `ctx.circle()`, `ctx.arc()`, `ctx.text()`, and `ctx.hide_default_label()` in local `[0, w] x [0, h]` coordinates using pure `schemdraw.segments` (see `libraries/arduino_kit.py` for 27 monochrome examples).
+- **Strict rectangular mode (`strict_symbols`):** extended symbols are used by default whenever a matching script is found. To fall back to plain strict rectangular blocks without extra graphics:
+  - Pass `"strict_symbols": true` to `build_circuit`, `create_circuit`, or an individual `add_component` / component item.
+  - Set `SCHEMDRAW_STRICT_SYMBOLS=1` in the server environment to default to strict mode globally.
 - **Visual catalog preview:** see [libraries/arduino_kit_preview.png](libraries/arduino_kit_preview.png) ([SVG](libraries/arduino_kit_preview.svg)). To generate a preview sheet for any custom library JSON:
   ```bash
   python scripts/render_library_catalog.py libraries/arduino_kit.json --svg --cols 4 --dpi 150
+  # Add --strict to preview plain rectangular blocks instead of extended symbols:
+  python scripts/render_library_catalog.py libraries/arduino_kit.json --strict --out libraries/arduino_kit_strict_preview.png
   ```
-- Custom modules appear under `--- Custom Libraries ---` in `list_available_components` and can be placed directly by name or alias (e.g., `type: "arduino_nano"` or `"nano"`).
+- Custom modules appear under `--- Custom Libraries ---` in `list_available_components` (annotated with `[extended symbol]` when a Python renderer is attached) and can be placed directly by name or alias (e.g., `type: "arduino_nano"` or `"nano"`, `"nokia_5110_lcd"` or `"5110_lcd"`).
 
 ## Antigravity Plugin
 

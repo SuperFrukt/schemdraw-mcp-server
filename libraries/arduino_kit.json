@@ -35,7 +35,7 @@
     "description": "Arduino Uno R3 (ATmega328P) board",
     "aliases": ["uno"],
     "label": "Arduino Uno\nR3",
-    "size": [4.8, 8.2],
+    "size": [4.8, 8.8],
     "hide_unused_pins": true,
     "pins": [
       {"name": "5V", "side": "T", "slot": "1/3"},
@@ -49,16 +49,18 @@
       {"name": "A3", "side": "L", "slot": "5/7"},
       {"name": "A4", "side": "L", "slot": "6/7"},
       {"name": "A5", "side": "L", "slot": "7/7"},
-      {"name": "D0", "side": "R", "slot": "1/10"},
-      {"name": "D1", "side": "R", "slot": "2/10"},
-      {"name": "D2", "side": "R", "slot": "3/10"},
-      {"name": "D3", "side": "R", "slot": "4/10"},
-      {"name": "D4", "side": "R", "slot": "5/10"},
-      {"name": "D5", "side": "R", "slot": "6/10"},
-      {"name": "D6", "side": "R", "slot": "7/10"},
-      {"name": "D9", "side": "R", "slot": "8/10"},
-      {"name": "D10", "side": "R", "slot": "9/10"},
-      {"name": "SCK", "side": "R", "slot": "10/10", "clk": true}
+      {"name": "D2", "side": "R", "slot": "1/12"},
+      {"name": "D3", "side": "R", "slot": "2/12"},
+      {"name": "D4", "side": "R", "slot": "3/12"},
+      {"name": "D5", "side": "R", "slot": "4/12"},
+      {"name": "D6", "side": "R", "slot": "5/12"},
+      {"name": "D7", "side": "R", "slot": "6/12"},
+      {"name": "D8", "side": "R", "slot": "7/12"},
+      {"name": "D9", "side": "R", "slot": "8/12"},
+      {"name": "D10", "side": "R", "slot": "9/12"},
+      {"name": "D11", "side": "R", "slot": "10/12"},
+      {"name": "D12", "side": "R", "slot": "11/12"},
+      {"name": "D13", "side": "R", "slot": "12/12", "clk": true}
     ]
   },
   "esp32_devkit": {
@@ -89,6 +91,23 @@
       {"name": "SDA", "side": "R", "slot": "7/9"},
       {"name": "SCL", "side": "R", "slot": "8/9"},
       {"name": "IO23", "side": "R", "slot": "9/9"}
+    ]
+  },
+  "nokia_5110_lcd": {
+    "description": "Nokia 5110 monochrome LCD (PCD8544, SPI)",
+    "aliases": ["5110_lcd", "lcd5110", "pcd8544"],
+    "label": "5110 LCD",
+    "size": [4.4, 4.4],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "RST", "side": "L", "slot": "1/8", "invert": true},
+      {"name": "CE", "side": "L", "slot": "2/8", "invert": true},
+      {"name": "DC", "side": "L", "slot": "3/8"},
+      {"name": "DIN", "side": "L", "slot": "4/8"},
+      {"name": "CLK", "side": "L", "slot": "5/8", "clk": true},
+      {"name": "VCC", "side": "L", "slot": "6/8"},
+      {"name": "BL", "side": "L", "slot": "7/8"},
+      {"name": "GND", "side": "L", "slot": "8/8"}
     ]
   },
   "lcd1602_i2c": {

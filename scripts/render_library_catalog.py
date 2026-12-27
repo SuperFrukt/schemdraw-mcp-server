@@ -3,90 +3,26 @@ Library Catalog Renderer for schemdraw-mcp-server.
 
 Developer utility that renders every module in a custom JSON library file into
 a single visual reference sheet (no connecting wires, all pins shown) with
-module names, auto-hide flags, aliases, and descriptions.
+module names, auto-hide/extended flags, aliases, and descriptions.
+
+Uses companion Python extended-symbol scripts by default; pass --strict to
+render plain rectangular blocks instead.
 """
 
 import argparse
 import json
+import sys
 import textwrap
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 import schemdraw
 import schemdraw.elements as elm
-
-
-def build_ic_element(spec: dict[str, Any]) -> tuple[elm.Ic, list[tuple[str, str]], float]:
-    """Construct a schemdraw Ic element matching server.py rendering rules."""
-    raw_pins = spec.get("pins") or []
-    ic_pins: list[elm.IcPin] = []
-    clk_pins: list[tuple[str, str]] = []
-    for p in raw_pins:
-        side = p.get("side", "L")
-        pin_kwargs: dict[str, Any] = {
-            "name": p.get("name"),
-            "side": side,
-        }
-        if p.get("pin") is not None:
-            pin_kwargs["pin"] = str(p["pin"])
-        if p.get("slot") is not None:
-            pin_kwargs["slot"] = str(p["slot"])
-        if p.get("pos") is not None:
-            pin_kwargs["pos"] = float(p["pos"])
-        if p.get("invert"):
-            pin_kwargs["invert"] = True
-        if p.get("decoration") in ("underline", "overline"):
-            pin_kwargs["decoration"] = str(p["decoration"])
-        if p.get("clk") and p.get("name"):
-            clk_pins.append((str(p["name"]), side))
-        ic_pins.append(elm.IcPin(**pin_kwargs))
-
-    init_kwargs: dict[str, Any] = {"pins": ic_pins}
-    size = spec.get("size")
-    if size and len(size) >= 2:
-        init_kwargs["size"] = (float(size[0]), float(size[1]))
-    sides_used = {p.get("side", "L") for p in raw_pins}
-    if sides_used & {"L", "R"} and sides_used & {"T", "B"}:
-        # Keep corner side pins cleanly separated from top/bottom power pins
-        init_kwargs["edgepadH"] = 0.85
-        init_kwargs["edgepadW"] = 0.85
-    leadlen = float(spec.get("leadlen", 0.5))
-    init_kwargs["leadlen"] = leadlen
-
-    elem = elm.Ic(**init_kwargs).theta(0)
-    label = spec.get("label")
-    if label:
-        elem = elem.label(str(label), loc="center")
-    return elem, clk_pins, leadlen
-
-
-def draw_clk_triangles(
-    drawing: schemdraw.Drawing,
-    component: Any,
-    clk_pins: list[tuple[str, str]],
-    leadlen: float,
-) -> None:
-    """Draw edge-triggered clock triangles matching server.py."""
-    t_sz = 0.18
-    abs_anc = getattr(component, "absanchors", {})
-    for pname, side in clk_pins:
-        if pname not in abs_anc:
-            continue
-        px, py = float(abs_anc[pname][0]), float(abs_anc[pname][1])
-        if side == "L":
-            bx = px + leadlen
-            pts = [(bx, py + t_sz), (bx + t_sz * 1.1, py), (bx, py - t_sz)]
-        elif side == "R":
-            bx = px - leadlen
-            pts = [(bx, py + t_sz), (bx - t_sz * 1.1, py), (bx, py - t_sz)]
-        elif side == "T":
-            by = py - leadlen
-            pts = [(px - t_sz, by), (px, by - t_sz * 1.1), (px + t_sz, by)]
-        else:
-            by = py + leadlen
-            pts = [(px - t_sz, by), (px, by + t_sz * 1.1), (px + t_sz, by)]
-        drawing.add(elm.Line().at(pts[0]).to(pts[1]))
-        drawing.add(elm.Line().at(pts[1]).to(pts[2]))
+from custom_symbols import build_custom_element, discover_symbol_renderer
 
 
 def render_catalog(
@@ -96,6 +32,7 @@ def render_catalog(
     cols: int = 4,
     dpi: int = 150,
     fontsize: float = 8.0,
+    strict: bool = False,
 ) -> tuple[int, Path, Path | None]:
     data = json.loads(lib_path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not data:
@@ -135,11 +72,11 @@ def render_catalog(
         cur_y -= cell_h
 
     elm.style(elm.STYLE_IEC)
+    mode_label = "strict mode" if strict else "extended symbols"
     with schemdraw.Drawing(show=False) as d:
         d.config(fontsize=fontsize)
 
-        # Sheet title
-        title = f"Library Catalog: {lib_path.name} ({n} modules)"
+        title = f"Library Catalog: {lib_path.name} ({n} modules, {mode_label})"
         d.add(
             elm.Label()
             .at((total_w / 2.0, 1.35))
@@ -155,22 +92,38 @@ def render_catalog(
             bx = cx - bw / 2.0
             by = cy - bh / 2.0
 
-            elem, clk_pins, leadlen = build_ic_element(spec)
-            comp = d.add(elem.at((bx, by)))
-            # Draw clock triangles without leaving a diagonal drawing angle behind
-            if clk_pins:
-                draw_clk_triangles(d, comp, clk_pins, leadlen)
-                d.add(elm.Label().at((cx, by + bh + 1.15)).theta(0).label(
-                    f"{mod_name}{' [auto-hide]' if spec.get('hide_unused_pins') else ''}",
+            renderer = discover_symbol_renderer(mod_name, spec, lib_path)
+            elem = build_custom_element(
+                spec=spec,
+                eff_pins=spec.get("pins") or [],
+                eff_size=sz,
+                eff_leadlen=spec.get("leadlen"),
+                resolved_label=spec.get("label"),
+                explicit_label_loc=False,
+                renderer=renderer,
+                strict_symbols=strict,
+            ).theta(0)
+            is_builder = renderer is not None and not strict and renderer[0] == "builder"
+            if spec.get("label") and not is_builder:
+                elem = elem.label(str(spec["label"]), loc="center")
+            d.add(elem.at((bx, by)))
+
+            tags = []
+            if spec.get("hide_unused_pins"):
+                tags.append("auto-hide")
+            if renderer is not None and not strict:
+                tags.append("extended")
+            tag_suffix = f" [{', '.join(tags)}]" if tags else ""
+            d.add(
+                elm.Label()
+                .at((cx, by + bh + 1.15))
+                .theta(0)
+                .label(
+                    f"{mod_name}{tag_suffix}",
                     loc="top",
                     fontsize=fontsize + 0.8,
-                ))
-            else:
-                d.add(elm.Label().at((cx, by + bh + 1.15)).theta(0).label(
-                    f"{mod_name}{' [auto-hide]' if spec.get('hide_unused_pins') else ''}",
-                    loc="top",
-                    fontsize=fontsize + 0.8,
-                ))
+                )
+            )
 
             # Bottom caption: wrapped description + aliases
             desc_parts = []
@@ -219,6 +172,11 @@ def main() -> None:
     parser.add_argument("--cols", type=int, default=4, help="Grid columns (default: 4)")
     parser.add_argument("--dpi", type=int, default=150, help="PNG DPI (default: 150)")
     parser.add_argument("--fontsize", type=float, default=8.0, help="Base font size (default: 8.0)")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Render plain strict rectangular blocks instead of extended Python symbol scripts",
+    )
     args = parser.parse_args()
 
     lib_path = Path(args.library).resolve()
@@ -240,8 +198,9 @@ def main() -> None:
         cols=args.cols,
         dpi=args.dpi,
         fontsize=args.fontsize,
+        strict=args.strict,
     )
-    print(f"Rendered {count} modules -> {saved_png}" + (f", {saved_svg}" if saved_svg else ""))
+    print(f"Rendered {count} modules ({'strict' if args.strict else 'extended'}) -> {saved_png}" + (f", {saved_svg}" if saved_svg else ""))
 
 
 if __name__ == "__main__":
