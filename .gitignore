@@ -192,6 +192,8 @@ Temporary Items
 *.png
 *.svg
 *.pdf
+!libraries/*_preview.png
+!libraries/*_preview.svg
 circuits/
 output/
 
