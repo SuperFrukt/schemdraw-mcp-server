@@ -342,6 +342,7 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
 
     init_kwargs: dict[str, Any] = {}
     ctype_lower = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
+    ic_clk_pins: list[tuple[str, str]] = []
     if ctype_lower == "opamp":
         # Default leads=True so op-amp pins have clean horizontal stubs and
         # vertical wires never hug the triangle edge.
@@ -350,14 +351,40 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
         # Default circle=True in IEC/GOST style to match Russian schematics
         default_circle = circuit_state.get("style", "iec") == "iec"
         init_kwargs["circle"] = bool(arguments.get("circle", default_circle))
+    elif ctype_lower == "ic" and arguments.get("pins"):
+        ic_pins = []
+        for p in arguments["pins"]:
+            side = p.get("side", "L")
+            pin_kwargs: dict[str, Any] = {
+                "name": p.get("name"),
+                "side": side,
+            }
+            if p.get("pin") is not None:
+                pin_kwargs["pin"] = str(p["pin"])
+            if p.get("slot") is not None:
+                pin_kwargs["slot"] = str(p["slot"])
+            if p.get("pos") is not None:
+                pin_kwargs["pos"] = float(p["pos"])
+            if p.get("invert"):
+                pin_kwargs["invert"] = True
+            if p.get("decoration") in ("underline", "overline"):
+                pin_kwargs["decoration"] = str(p["decoration"])
+            if p.get("clk") and p.get("name"):
+                ic_clk_pins.append((str(p["name"]), side))
+            ic_pins.append(elm.IcPin(**pin_kwargs))
+        init_kwargs["pins"] = ic_pins
+        if arguments.get("size") and len(arguments["size"]) >= 2:
+            init_kwargs["size"] = (float(arguments["size"][0]), float(arguments["size"][1]))
+        if arguments.get("leadlen") is not None:
+            init_kwargs["leadlen"] = float(arguments["leadlen"])
     elem = ComponentClass(**init_kwargs)
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
     length = arguments.get("length")
-    if component_type.lower() in ("ground", "gnd"):
-        # In schemdraw, elm.Ground() is upright (vertical downward) by default;
-        # calling .down() rotates it sideways! Skip rotation so ground stays vertical.
+    if ctype_lower in ("ground", "gnd", "vdd", "vss"):
+        # In schemdraw, elm.Ground(), elm.Vdd(), and elm.Vss() are already vertical
+        # by default; calling .up()/.down() rotates them sideways!
         if length is not None and hasattr(elem, "length"):
             elem = elem.length(length)
     else:
@@ -428,6 +455,30 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
     component = current_drawing.add(elem)
     components[component_id] = component
     component_types[component_id] = component_type
+
+    # Draw crisp edge-triggered clock triangles for IC pins marked clk=True
+    if ic_clk_pins:
+        leadlen = float(arguments.get("leadlen", 0.5))
+        t_sz = 0.18
+        abs_anc = getattr(component, "absanchors", {})
+        for pname, side in ic_clk_pins:
+            if pname not in abs_anc:
+                continue
+            px, py = float(abs_anc[pname][0]), float(abs_anc[pname][1])
+            if side == "L":
+                bx = px + leadlen
+                pts = [(bx, py + t_sz), (bx + t_sz * 1.1, py), (bx, py - t_sz)]
+            elif side == "R":
+                bx = px - leadlen
+                pts = [(bx, py + t_sz), (bx - t_sz * 1.1, py), (bx, py - t_sz)]
+            elif side == "T":
+                by = py - leadlen
+                pts = [(px - t_sz, by), (px, by - t_sz * 1.1), (px + t_sz, by)]
+            else:  # B
+                by = py + leadlen
+                pts = [(px - t_sz, by), (px, by + t_sz * 1.1), (px + t_sz, by)]
+            current_drawing.add(elm.Line().at(pts[0]).to(pts[1]))
+            current_drawing.add(elm.Line().at(pts[1]).to(pts[2]))
 
     spec: dict[str, Any] = {
         "id": component_id,
@@ -682,19 +733,25 @@ def _add_auto_junction_dots(tol: float = 0.05) -> int:
         if not any(_point_dist(c, u) <= tol for u in unique_pts):
             unique_pts.append(c)
 
-    # Skip placing dots directly on an op-amp triangle output tip
-    opamp_tips: list[tuple[float, float]] = []
+    # Skip placing dots directly on an op-amp triangle output tip or on IC/block module pins
+    skip_dot_pts: list[tuple[float, float]] = []
+    block_types = {"ic", "icdip", "ic555", "box", "multiplexer", "adc", "dac"}
     for cid, comp in components.items():
-        if component_types.get(cid, "").lower() == "opamp":
-            out_pt = getattr(comp, "absanchors", {}).get("out")
+        ct = component_types.get(cid, "").lower()
+        abs_anchors = getattr(comp, "absanchors", {})
+        if ct == "opamp":
+            out_pt = abs_anchors.get("out")
             if out_pt is not None:
-                opamp_tips.append((float(out_pt[0]), float(out_pt[1])))
+                skip_dot_pts.append((float(out_pt[0]), float(out_pt[1])))
+        elif ct in block_types:
+            for pt in abs_anchors.values():
+                skip_dot_pts.append((float(pt[0]), float(pt[1])))
 
     added = 0
     for v in unique_pts:
         if any(_point_dist(v, d) <= tol for d in dot_points):
             continue
-        if any(_point_dist(v, t) <= tol for t in opamp_tips):
+        if any(_point_dist(v, t) <= tol for t in skip_dot_pts):
             continue
         branches = 0
         for tp in term_pts:
@@ -817,6 +874,13 @@ async def handle_list_tools() -> list[Tool]:
                                 "reverse": {"type": "boolean"},
                                 "leads": {"type": "boolean"},
                                 "circle": {"type": "boolean"},
+                                "pins": {
+                                    "type": "array",
+                                    "description": "Custom pins for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration})",
+                                    "items": {"type": "object"},
+                                },
+                                "size": {"type": "array", "items": {"type": "number"}},
+                                "leadlen": {"type": "number"},
                                 "length": {"type": "number"},
                             },
                         },
@@ -963,6 +1027,13 @@ async def handle_list_tools() -> list[Tool]:
                     "reverse": {"type": "boolean", "description": "Reverse component polarity/orientation"},
                     "leads": {"type": "boolean", "description": "Include horizontal pin leads on op-amp (default: true)"},
                     "circle": {"type": "boolean", "description": "Draw transistor circle enclosure (default: true in iec/gost style)"},
+                    "pins": {
+                        "type": "array",
+                        "description": "Custom pins for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration}). invert=true adds inversion bubble; clk=true adds edge-triggered clock triangle.",
+                        "items": {"type": "object"},
+                    },
+                    "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic'"},
+                    "leadlen": {"type": "number", "description": "Pin lead length for type='ic'"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
                 "required": ["component_type", "component_id"],
