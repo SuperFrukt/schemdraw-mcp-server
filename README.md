@@ -85,9 +85,13 @@ python server.py
 
 You can define optional, reusable block modules (Arduino boards, displays, sensors, mux ICs, etc.) in plain JSON with active-low bubbles (`invert: true`), edge-triggered clock triangles (`clk: true`), and optional automatic hiding of unconnected pins (`hide_unused_pins: true`).
 
-- **Default folder:** any `*.json` file placed in `libraries/` is loaded automatically (includes the starter pack `libraries/arduino_kit.json`: `arduino_nano`, `lcd1602_i2c`, `hc_sr04`, `dht22`, `relay_1ch`, `cd4051`). Set `SCHEMDRAW_DISABLE_DEFAULT_LIBS=1` to skip default libraries.
+- **Default folder:** any `*.json` file placed in `libraries/` is loaded automatically (includes the starter pack `libraries/arduino_kit.json` with **26** modules: boards `arduino_nano`, `arduino_uno`, `esp32_devkit`; displays `lcd1602_i2c`, `oled_ssd1306_i2c`, `tm1637_4digit`; controls `rotary_encoder`, `joystick_2axis`; sensors `hc_sr04`, `dht22`, `bme280_i2c`, `ds18b20_mod`, `mpu6050`; converters/power/RTC `ads1115`, `mcp4725`, `ds3231_rtc`, `buck_lm2596`, `level_shifter_4ch`; drivers/logic/comms `relay_1ch`, `l298n`, `a4988`, `servo_sg90`, `cd4051`, `74hc595`, `sd_card_spi`, `hc05_bt`). Set `SCHEMDRAW_DISABLE_DEFAULT_LIBS=1` to skip default libraries.
 - **Extra libraries:** pass file or directory paths via the `SCHEMDRAW_LIBS` environment variable (separated by `;` on Windows or `:` on Linux/macOS).
-- **Per-module `hide_unused_pins`:** set `"hide_unused_pins": true` on high-pin-count boards/ICs (like `arduino_nano`) so `build_circuit` renders and evenly spaces **only** the pins actually connected on the schematic. Small modules (`hide_unused_pins: false` or omitted) always display all of their pins.
+- **Per-module `hide_unused_pins`:** set `"hide_unused_pins": true` on high-pin-count boards/ICs (like `arduino_nano`, `arduino_uno`, `esp32_devkit`, `ads1115`, `l298n`, `a4988`, `74hc595`) so `build_circuit` renders and evenly spaces **only** the pins actually connected on the schematic. Small modules (`hide_unused_pins: false` or omitted) always display all of their pins.
+- **Visual catalog preview:** see [libraries/arduino_kit_preview.png](libraries/arduino_kit_preview.png) ([SVG](libraries/arduino_kit_preview.svg)). To generate a preview sheet for any custom library JSON:
+  ```bash
+  python scripts/render_library_catalog.py libraries/arduino_kit.json --svg --cols 4 --dpi 150
+  ```
 - Custom modules appear under `--- Custom Libraries ---` in `list_available_components` and can be placed directly by name or alias (e.g., `type: "arduino_nano"` or `"nano"`).
 
 ## Antigravity Plugin

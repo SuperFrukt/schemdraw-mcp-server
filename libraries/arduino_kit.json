@@ -1,14 +1,14 @@
 {
   "arduino_nano": {
-    "description": "Arduino Nano (ATmega328P) board (hides unused pins automatically)",
+    "description": "Arduino Nano (ATmega328P) board",
     "aliases": ["nano"],
     "label": "Arduino Nano\n(ATmega328P)",
-    "size": [3.8, 6.2],
+    "size": [4.8, 8.8],
     "hide_unused_pins": true,
     "pins": [
-      {"name": "5V", "side": "T"},
-      {"name": "3V3", "side": "T"},
-      {"name": "VIN", "side": "T"},
+      {"name": "5V", "side": "T", "slot": "1/3"},
+      {"name": "3V3", "side": "T", "slot": "2/3"},
+      {"name": "VIN", "side": "T", "slot": "3/3"},
       {"name": "GND", "side": "B"},
       {"name": "RST", "side": "L", "slot": "1/8", "invert": true},
       {"name": "A0", "side": "L", "slot": "2/8"},
@@ -31,11 +31,71 @@
       {"name": "SCK", "side": "R", "slot": "11/11", "clk": true}
     ]
   },
+  "arduino_uno": {
+    "description": "Arduino Uno R3 (ATmega328P) board",
+    "aliases": ["uno"],
+    "label": "Arduino Uno\nR3",
+    "size": [4.8, 8.2],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "5V", "side": "T", "slot": "1/3"},
+      {"name": "3V3", "side": "T", "slot": "2/3"},
+      {"name": "VIN", "side": "T", "slot": "3/3"},
+      {"name": "GND", "side": "B"},
+      {"name": "RST", "side": "L", "slot": "1/7", "invert": true},
+      {"name": "A0", "side": "L", "slot": "2/7"},
+      {"name": "A1", "side": "L", "slot": "3/7"},
+      {"name": "A2", "side": "L", "slot": "4/7"},
+      {"name": "A3", "side": "L", "slot": "5/7"},
+      {"name": "A4", "side": "L", "slot": "6/7"},
+      {"name": "A5", "side": "L", "slot": "7/7"},
+      {"name": "D0", "side": "R", "slot": "1/10"},
+      {"name": "D1", "side": "R", "slot": "2/10"},
+      {"name": "D2", "side": "R", "slot": "3/10"},
+      {"name": "D3", "side": "R", "slot": "4/10"},
+      {"name": "D4", "side": "R", "slot": "5/10"},
+      {"name": "D5", "side": "R", "slot": "6/10"},
+      {"name": "D6", "side": "R", "slot": "7/10"},
+      {"name": "D9", "side": "R", "slot": "8/10"},
+      {"name": "D10", "side": "R", "slot": "9/10"},
+      {"name": "SCK", "side": "R", "slot": "10/10", "clk": true}
+    ]
+  },
+  "esp32_devkit": {
+    "description": "ESP32 DevKit V1 (Wi-Fi/BLE MCU)",
+    "aliases": ["esp32"],
+    "label": "ESP32\nDevKit V1",
+    "size": [5.2, 8.8],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "3V3", "side": "T", "slot": "1/2"},
+      {"name": "VIN", "side": "T", "slot": "2/2"},
+      {"name": "GND", "side": "B"},
+      {"name": "EN", "side": "L", "slot": "1/9", "invert": true},
+      {"name": "VP", "side": "L", "slot": "2/9"},
+      {"name": "VN", "side": "L", "slot": "3/9"},
+      {"name": "IO34", "side": "L", "slot": "4/9"},
+      {"name": "IO35", "side": "L", "slot": "5/9"},
+      {"name": "IO32", "side": "L", "slot": "6/9"},
+      {"name": "IO33", "side": "L", "slot": "7/9"},
+      {"name": "IO25", "side": "L", "slot": "8/9"},
+      {"name": "IO26", "side": "L", "slot": "9/9"},
+      {"name": "TX2", "side": "R", "slot": "1/9"},
+      {"name": "RX2", "side": "R", "slot": "2/9"},
+      {"name": "IO4", "side": "R", "slot": "3/9"},
+      {"name": "IO5", "side": "R", "slot": "4/9"},
+      {"name": "IO18", "side": "R", "slot": "5/9", "clk": true},
+      {"name": "IO19", "side": "R", "slot": "6/9"},
+      {"name": "SDA", "side": "R", "slot": "7/9"},
+      {"name": "SCL", "side": "R", "slot": "8/9"},
+      {"name": "IO23", "side": "R", "slot": "9/9"}
+    ]
+  },
   "lcd1602_i2c": {
-    "description": "LCD 1602 character display with I2C backpack (0x27/0x3F)",
+    "description": "LCD 1602 display with I2C backpack",
     "aliases": ["lcd1602"],
     "label": "LCD 1602\nI2C",
-    "size": [3.6, 2.8],
+    "size": [3.8, 2.8],
     "hide_unused_pins": false,
     "pins": [
       {"name": "VCC", "side": "T"},
@@ -44,11 +104,65 @@
       {"name": "SCL", "side": "R", "slot": "2/2"}
     ]
   },
+  "oled_ssd1306_i2c": {
+    "description": "0.96\" OLED display SSD1306 (I2C)",
+    "aliases": ["oled", "ssd1306"],
+    "label": "OLED 0.96\"\nSSD1306",
+    "size": [3.8, 2.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/2"},
+      {"name": "SDA", "side": "L", "slot": "2/2"}
+    ]
+  },
+  "tm1637_4digit": {
+    "description": "4-digit 7-segment display (TM1637)",
+    "aliases": ["tm1637", "7seg_4"],
+    "label": "TM1637\n4-Digit",
+    "size": [3.8, 2.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "CLK", "side": "L", "slot": "1/2", "clk": true},
+      {"name": "DIO", "side": "L", "slot": "2/2"}
+    ]
+  },
+  "rotary_encoder": {
+    "description": "KY-040 rotary encoder with push button",
+    "aliases": ["ky040", "encoder"],
+    "label": "KY-040\nEncoder",
+    "size": [3.8, 3.4],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "CLK", "side": "R", "slot": "1/3"},
+      {"name": "DT", "side": "R", "slot": "2/3"},
+      {"name": "SW", "side": "R", "slot": "3/3", "invert": true}
+    ]
+  },
+  "joystick_2axis": {
+    "description": "KY-023 dual-axis analog joystick",
+    "aliases": ["ky023", "joystick"],
+    "label": "KY-023\nJoystick",
+    "size": [3.8, 3.4],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "5V", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "VRX", "side": "R", "slot": "1/3"},
+      {"name": "VRY", "side": "R", "slot": "2/3"},
+      {"name": "SW", "side": "R", "slot": "3/3", "invert": true}
+    ]
+  },
   "hc_sr04": {
     "description": "HC-SR04 ultrasonic distance sensor",
     "aliases": ["ultrasonic"],
     "label": "HC-SR04",
-    "size": [3.6, 2.4],
+    "size": [3.6, 2.8],
     "hide_unused_pins": false,
     "pins": [
       {"name": "VCC", "side": "T"},
@@ -61,7 +175,7 @@
     "description": "DHT22 temperature and humidity sensor",
     "aliases": ["dht11"],
     "label": "DHT22",
-    "size": [3.4, 2.2],
+    "size": [3.6, 2.4],
     "hide_unused_pins": false,
     "pins": [
       {"name": "VCC", "side": "T"},
@@ -69,11 +183,137 @@
       {"name": "DATA", "side": "L"}
     ]
   },
+  "bme280_i2c": {
+    "description": "BME280/BMP280 env. sensor (I2C/SPI)",
+    "aliases": ["bmp280", "bme280"],
+    "label": "BME280",
+    "size": [3.8, 3.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/4", "clk": true},
+      {"name": "SDA", "side": "L", "slot": "2/4"},
+      {"name": "CSB", "side": "L", "slot": "3/4", "invert": true},
+      {"name": "SDO", "side": "L", "slot": "4/4"}
+    ]
+  },
+  "ds18b20_mod": {
+    "description": "DS18B20 1-Wire temperature sensor",
+    "aliases": ["ds18b20"],
+    "label": "DS18B20",
+    "size": [3.6, 2.4],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VDD", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "DQ", "side": "L"}
+    ]
+  },
+  "mpu6050": {
+    "description": "MPU-6050 6-axis IMU (I2C)",
+    "aliases": ["imu", "gyro"],
+    "label": "MPU-6050\n6-Axis IMU",
+    "size": [4.2, 4.6],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/4", "clk": true},
+      {"name": "SDA", "side": "L", "slot": "2/4"},
+      {"name": "AD0", "side": "L", "slot": "3/4"},
+      {"name": "INT", "side": "L", "slot": "4/4"},
+      {"name": "XDA", "side": "R", "slot": "1/2"},
+      {"name": "XCL", "side": "R", "slot": "2/2"}
+    ]
+  },
+  "ads1115": {
+    "description": "ADS1115 16-bit 4-ch I2C ADC",
+    "aliases": ["adc16"],
+    "label": "ADS1115\n16-bit ADC",
+    "size": [4.6, 4.4],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "VDD", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/4", "clk": true},
+      {"name": "SDA", "side": "L", "slot": "2/4"},
+      {"name": "ADDR", "side": "L", "slot": "3/4"},
+      {"name": "ALRT", "side": "L", "slot": "4/4", "invert": true},
+      {"name": "A0", "side": "R", "slot": "1/4"},
+      {"name": "A1", "side": "R", "slot": "2/4"},
+      {"name": "A2", "side": "R", "slot": "3/4"},
+      {"name": "A3", "side": "R", "slot": "4/4"}
+    ]
+  },
+  "mcp4725": {
+    "description": "MCP4725 12-bit I2C DAC breakout",
+    "aliases": ["dac12"],
+    "label": "MCP4725\n12-bit DAC",
+    "size": [4.2, 3.2],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VDD", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/3", "clk": true},
+      {"name": "SDA", "side": "L", "slot": "2/3"},
+      {"name": "A0", "side": "L", "slot": "3/3"},
+      {"name": "OUT", "side": "R"}
+    ]
+  },
+  "ds3231_rtc": {
+    "description": "DS3231 precision I2C RTC module",
+    "aliases": ["rtc", "ds3231"],
+    "label": "DS3231\nRTC",
+    "size": [4.2, 3.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SCL", "side": "L", "slot": "1/2", "clk": true},
+      {"name": "SDA", "side": "L", "slot": "2/2"},
+      {"name": "SQW", "side": "R", "slot": "1/2"},
+      {"name": "32K", "side": "R", "slot": "2/2"}
+    ]
+  },
+  "buck_lm2596": {
+    "description": "LM2596 DC-DC step-down converter",
+    "aliases": ["lm2596", "dcdc_buck"],
+    "label": "LM2596\nBuck DC-DC",
+    "size": [4.2, 3.0],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "IN+", "side": "L", "slot": "1/2"},
+      {"name": "IN-", "side": "L", "slot": "2/2"},
+      {"name": "OUT+", "side": "R", "slot": "1/2"},
+      {"name": "OUT-", "side": "R", "slot": "2/2"}
+    ]
+  },
+  "level_shifter_4ch": {
+    "description": "4-ch bidirectional logic level shifter",
+    "aliases": ["level_shifter"],
+    "label": "Level Shift\n4-CH",
+    "size": [4.6, 4.6],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "LV", "side": "T", "slot": "1/2"},
+      {"name": "HV", "side": "T", "slot": "2/2"},
+      {"name": "GND", "side": "B"},
+      {"name": "LV1", "side": "L", "slot": "1/4"},
+      {"name": "LV2", "side": "L", "slot": "2/4"},
+      {"name": "LV3", "side": "L", "slot": "3/4"},
+      {"name": "LV4", "side": "L", "slot": "4/4"},
+      {"name": "HV1", "side": "R", "slot": "1/4"},
+      {"name": "HV2", "side": "R", "slot": "2/4"},
+      {"name": "HV3", "side": "R", "slot": "3/4"},
+      {"name": "HV4", "side": "R", "slot": "4/4"}
+    ]
+  },
   "relay_1ch": {
-    "description": "1-channel 5V relay module (active-low trigger)",
+    "description": "1-channel 5V relay module (active-low)",
     "aliases": ["relay_module"],
     "label": "Relay 1CH",
-    "size": [3.6, 2.8],
+    "size": [3.8, 3.2],
     "hide_unused_pins": false,
     "pins": [
       {"name": "VCC", "side": "T"},
@@ -84,11 +324,68 @@
       {"name": "NC", "side": "R", "slot": "3/3"}
     ]
   },
+  "l298n": {
+    "description": "L298N dual H-bridge motor driver",
+    "aliases": ["motor_driver"],
+    "label": "L298N\nH-Bridge",
+    "size": [4.8, 5.4],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "12V", "side": "T", "slot": "1/2"},
+      {"name": "5V", "side": "T", "slot": "2/2"},
+      {"name": "GND", "side": "B"},
+      {"name": "ENA", "side": "L", "slot": "1/6"},
+      {"name": "IN1", "side": "L", "slot": "2/6"},
+      {"name": "IN2", "side": "L", "slot": "3/6"},
+      {"name": "IN3", "side": "L", "slot": "4/6"},
+      {"name": "IN4", "side": "L", "slot": "5/6"},
+      {"name": "ENB", "side": "L", "slot": "6/6"},
+      {"name": "OUT1", "side": "R", "slot": "1/4"},
+      {"name": "OUT2", "side": "R", "slot": "2/4"},
+      {"name": "OUT3", "side": "R", "slot": "3/4"},
+      {"name": "OUT4", "side": "R", "slot": "4/4"}
+    ]
+  },
+  "a4988": {
+    "description": "A4988 stepper motor driver carrier",
+    "aliases": ["stepper_driver"],
+    "label": "A4988\nStepper",
+    "size": [4.8, 5.8],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "VDD", "side": "T", "slot": "1/2"},
+      {"name": "VMOT", "side": "T", "slot": "2/2"},
+      {"name": "GND", "side": "B"},
+      {"name": "EN", "side": "L", "slot": "1/7", "invert": true},
+      {"name": "MS1", "side": "L", "slot": "2/7"},
+      {"name": "MS2", "side": "L", "slot": "3/7"},
+      {"name": "MS3", "side": "L", "slot": "4/7"},
+      {"name": "RST", "side": "L", "slot": "5/7", "invert": true},
+      {"name": "STEP", "side": "L", "slot": "6/7", "clk": true},
+      {"name": "DIR", "side": "L", "slot": "7/7"},
+      {"name": "2B", "side": "R", "slot": "1/4"},
+      {"name": "2A", "side": "R", "slot": "2/4"},
+      {"name": "1A", "side": "R", "slot": "3/4"},
+      {"name": "1B", "side": "R", "slot": "4/4"}
+    ]
+  },
+  "servo_sg90": {
+    "description": "SG90 micro servo (3-wire PWM)",
+    "aliases": ["servo", "sg90"],
+    "label": "SG90\nServo",
+    "size": [3.6, 2.4],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "PWM", "side": "L"}
+    ]
+  },
   "cd4051": {
-    "description": "CD4051 / 74HC4051 8-channel analog multiplexer",
+    "description": "CD4051 / 74HC4051 8:1 analog MUX",
     "aliases": ["mux8"],
     "label": "CD4051\n8:1 MUX",
-    "size": [3.0, 3.4],
+    "size": [4.6, 4.4],
     "hide_unused_pins": false,
     "pins": [
       {"name": "VDD", "side": "T"},
@@ -98,6 +395,61 @@
       {"name": "S2", "side": "L", "slot": "3/4"},
       {"name": "EN", "side": "L", "slot": "4/4", "invert": true},
       {"name": "Z", "side": "R"}
+    ]
+  },
+  "74hc595": {
+    "description": "74HC595 8-bit SIPO shift register",
+    "aliases": ["shift_reg"],
+    "label": "74HC595\nShift Reg",
+    "size": [4.8, 6.8],
+    "hide_unused_pins": true,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SER", "side": "L", "slot": "1/5"},
+      {"name": "SRCK", "side": "L", "slot": "2/5", "clk": true},
+      {"name": "RCK", "side": "L", "slot": "3/5", "clk": true},
+      {"name": "SRCL", "side": "L", "slot": "4/5", "invert": true},
+      {"name": "OE", "side": "L", "slot": "5/5", "invert": true},
+      {"name": "QA", "side": "R", "slot": "1/9"},
+      {"name": "QB", "side": "R", "slot": "2/9"},
+      {"name": "QC", "side": "R", "slot": "3/9"},
+      {"name": "QD", "side": "R", "slot": "4/9"},
+      {"name": "QE", "side": "R", "slot": "5/9"},
+      {"name": "QF", "side": "R", "slot": "6/9"},
+      {"name": "QG", "side": "R", "slot": "7/9"},
+      {"name": "QH", "side": "R", "slot": "8/9"},
+      {"name": "QHp", "side": "R", "slot": "9/9"}
+    ]
+  },
+  "sd_card_spi": {
+    "description": "MicroSD card breakout module (SPI)",
+    "aliases": ["microsd", "sd_spi"],
+    "label": "MicroSD\nSPI",
+    "size": [3.8, 3.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "CS", "side": "L", "slot": "1/4", "invert": true},
+      {"name": "SCK", "side": "L", "slot": "2/4", "clk": true},
+      {"name": "MOSI", "side": "L", "slot": "3/4"},
+      {"name": "MISO", "side": "L", "slot": "4/4"}
+    ]
+  },
+  "hc05_bt": {
+    "description": "HC-05/HC-06 Bluetooth UART module",
+    "aliases": ["hc05", "hc06", "bluetooth"],
+    "label": "HC-05\nBluetooth",
+    "size": [4.0, 3.8],
+    "hide_unused_pins": false,
+    "pins": [
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "TXD", "side": "L", "slot": "1/4"},
+      {"name": "RXD", "side": "L", "slot": "2/4"},
+      {"name": "EN", "side": "L", "slot": "3/4"},
+      {"name": "STAT", "side": "L", "slot": "4/4"}
     ]
   }
 }
