@@ -1,22 +1,34 @@
 {
   "arduino_nano": {
-    "description": "Arduino Nano (ATmega328P) board",
+    "description": "Arduino Nano (ATmega328P) board (hides unused pins automatically)",
     "aliases": ["nano"],
     "label": "Arduino Nano\n(ATmega328P)",
     "size": [3.8, 6.2],
-    "color": "#00695c",
-    "fill": "#e0f2f1",
+    "hide_unused_pins": true,
     "pins": [
-      {"name": "5V", "side": "T", "color": "#d32f2f"},
-      {"name": "GND", "side": "B", "color": "#212121"},
-      {"name": "RST", "side": "L", "slot": "1/3", "invert": true},
-      {"name": "A4", "side": "L", "slot": "2/3", "color": "#1565c0"},
-      {"name": "A5", "side": "L", "slot": "3/3", "color": "#1565c0"},
-      {"name": "D2", "side": "R", "slot": "1/5"},
-      {"name": "D3", "side": "R", "slot": "2/5"},
-      {"name": "D4", "side": "R", "slot": "3/5"},
-      {"name": "D5", "side": "R", "slot": "4/5"},
-      {"name": "SCK", "side": "R", "slot": "5/5", "clk": true}
+      {"name": "5V", "side": "T"},
+      {"name": "3V3", "side": "T"},
+      {"name": "VIN", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "RST", "side": "L", "slot": "1/8", "invert": true},
+      {"name": "A0", "side": "L", "slot": "2/8"},
+      {"name": "A1", "side": "L", "slot": "3/8"},
+      {"name": "A2", "side": "L", "slot": "4/8"},
+      {"name": "A3", "side": "L", "slot": "5/8"},
+      {"name": "A4", "side": "L", "slot": "6/8"},
+      {"name": "A5", "side": "L", "slot": "7/8"},
+      {"name": "A6", "side": "L", "slot": "8/8"},
+      {"name": "D2", "side": "R", "slot": "1/11"},
+      {"name": "D3", "side": "R", "slot": "2/11"},
+      {"name": "D4", "side": "R", "slot": "3/11"},
+      {"name": "D5", "side": "R", "slot": "4/11"},
+      {"name": "D6", "side": "R", "slot": "5/11"},
+      {"name": "D7", "side": "R", "slot": "6/11"},
+      {"name": "D8", "side": "R", "slot": "7/11"},
+      {"name": "D9", "side": "R", "slot": "8/11"},
+      {"name": "D10", "side": "R", "slot": "9/11"},
+      {"name": "D11", "side": "R", "slot": "10/11"},
+      {"name": "SCK", "side": "R", "slot": "11/11", "clk": true}
     ]
   },
   "lcd1602_i2c": {
@@ -24,13 +36,12 @@
     "aliases": ["lcd1602"],
     "label": "LCD 1602\nI2C",
     "size": [3.6, 2.8],
-    "color": "#2e7d32",
-    "fill": "#e8f5e9",
+    "hide_unused_pins": false,
     "pins": [
-      {"name": "VCC", "side": "T", "color": "#d32f2f"},
-      {"name": "GND", "side": "B", "color": "#212121"},
-      {"name": "SDA", "side": "R", "slot": "1/2", "color": "#1565c0"},
-      {"name": "SCL", "side": "R", "slot": "2/2", "color": "#1565c0"}
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "SDA", "side": "R", "slot": "1/2"},
+      {"name": "SCL", "side": "R", "slot": "2/2"}
     ]
   },
   "hc_sr04": {
@@ -38,11 +49,10 @@
     "aliases": ["ultrasonic"],
     "label": "HC-SR04",
     "size": [3.6, 2.4],
-    "color": "#1565c0",
-    "fill": "#e3f2fd",
+    "hide_unused_pins": false,
     "pins": [
-      {"name": "VCC", "side": "T", "color": "#d32f2f"},
-      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
       {"name": "TRIG", "side": "L", "slot": "1/2"},
       {"name": "ECHO", "side": "L", "slot": "2/2"}
     ]
@@ -52,12 +62,11 @@
     "aliases": ["dht11"],
     "label": "DHT22",
     "size": [3.4, 2.2],
-    "color": "#455a64",
-    "fill": "#eceff1",
+    "hide_unused_pins": false,
     "pins": [
-      {"name": "VCC", "side": "T", "color": "#d32f2f"},
-      {"name": "GND", "side": "B", "color": "#212121"},
-      {"name": "DATA", "side": "L", "color": "#2e7d32"}
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
+      {"name": "DATA", "side": "L"}
     ]
   },
   "relay_1ch": {
@@ -65,11 +74,10 @@
     "aliases": ["relay_module"],
     "label": "Relay 1CH",
     "size": [3.6, 2.8],
-    "color": "#bf360c",
-    "fill": "#fbe9e7",
+    "hide_unused_pins": false,
     "pins": [
-      {"name": "VCC", "side": "T", "color": "#d32f2f"},
-      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "VCC", "side": "T"},
+      {"name": "GND", "side": "B"},
       {"name": "IN", "side": "L", "invert": true},
       {"name": "COM", "side": "R", "slot": "1/3"},
       {"name": "NO", "side": "R", "slot": "2/3"},
@@ -81,11 +89,10 @@
     "aliases": ["mux8"],
     "label": "CD4051\n8:1 MUX",
     "size": [3.0, 3.4],
-    "color": "#37474f",
-    "fill": "#f5f5f5",
+    "hide_unused_pins": false,
     "pins": [
-      {"name": "VDD", "side": "T", "color": "#d32f2f"},
-      {"name": "VSS", "side": "B", "color": "#212121"},
+      {"name": "VDD", "side": "T"},
+      {"name": "VSS", "side": "B"},
       {"name": "S0", "side": "L", "slot": "1/4"},
       {"name": "S1", "side": "L", "slot": "2/4"},
       {"name": "S2", "side": "L", "slot": "3/4"},

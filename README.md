@@ -83,10 +83,11 @@ python server.py
 
 ## Custom Module Libraries
 
-You can define optional, reusable block modules (Arduino boards, displays, sensors, mux ICs, etc.) in plain JSON with baked-in colors (`color`, `fill`), per-pin colors, active-low bubbles (`invert: true`), and edge-triggered clock triangles (`clk: true`) — costing zero extra tokens for the agent to style.
+You can define optional, reusable block modules (Arduino boards, displays, sensors, mux ICs, etc.) in plain JSON with active-low bubbles (`invert: true`), edge-triggered clock triangles (`clk: true`), and optional automatic hiding of unconnected pins (`hide_unused_pins: true`).
 
 - **Default folder:** any `*.json` file placed in `libraries/` is loaded automatically (includes the starter pack `libraries/arduino_kit.json`: `arduino_nano`, `lcd1602_i2c`, `hc_sr04`, `dht22`, `relay_1ch`, `cd4051`). Set `SCHEMDRAW_DISABLE_DEFAULT_LIBS=1` to skip default libraries.
 - **Extra libraries:** pass file or directory paths via the `SCHEMDRAW_LIBS` environment variable (separated by `;` on Windows or `:` on Linux/macOS).
+- **Per-module `hide_unused_pins`:** set `"hide_unused_pins": true` on high-pin-count boards/ICs (like `arduino_nano`) so `build_circuit` renders and evenly spaces **only** the pins actually connected on the schematic. Small modules (`hide_unused_pins: false` or omitted) always display all of their pins.
 - Custom modules appear under `--- Custom Libraries ---` in `list_available_components` and can be placed directly by name or alias (e.g., `type: "arduino_nano"` or `"nano"`).
 
 ## Antigravity Plugin

@@ -390,7 +390,67 @@ def _do_create_circuit(title: str = "", fontsize: float = 9, style: str = "iec")
     return f"Created new circuit{f': {title}' if title else ''} (fontsize={fontsize}, style={circuit_state['style']})"
 
 
-def _do_add_component(arguments: dict[str, Any]) -> str:
+def _collect_used_pins(
+    comp_list: list[dict[str, Any]],
+    conn_list: list[dict[str, Any]],
+    wire_list: list[dict[str, Any]],
+    lbl_list: list[dict[str, Any]],
+) -> dict[str, set[str]]:
+    """Collect component_id -> set of referenced pin/anchor names from a build_circuit spec."""
+    used: dict[str, set[str]] = {}
+
+    def mark(cid: str | None, anc: str | None):
+        if cid and anc:
+            used.setdefault(str(cid), set()).add(str(anc))
+
+    def mark_ref_spec(spec: Any):
+        if isinstance(spec, dict):
+            for key in ("ref", "ref_x", "ref_y"):
+                val = spec.get(key)
+                if isinstance(val, str) and "." in val:
+                    cid, anc = val.split(".", 1)
+                    mark(cid, anc)
+            if spec.get("component") and spec.get("anchor"):
+                mark(spec["component"], spec["anchor"])
+
+    for c in comp_list:
+        if c.get("at_component") and c.get("at_anchor"):
+            mark(c["at_component"], c["at_anchor"])
+    for conn in conn_list:
+        mark(conn.get("from_component") or conn.get("from"), conn.get("from_anchor"))
+        mark(conn.get("to_component") or conn.get("to"), conn.get("to_anchor"))
+        for wp in conn.get("waypoints") or []:
+            mark_ref_spec(wp)
+    for w in wire_list:
+        for pt in w.get("points") or []:
+            mark_ref_spec(pt)
+    for lbl in lbl_list:
+        if lbl.get("component_id") and lbl.get("anchor"):
+            mark(lbl["component_id"], lbl["anchor"])
+        mark_ref_spec(lbl.get("position"))
+    return used
+
+
+def _filter_and_reslot_pins(pins: list[dict[str, Any]], keep_names: set[str]) -> list[dict[str, Any]]:
+    """Keep only pins whose name is in keep_names and re-space slots cleanly per side."""
+    filtered = [dict(p) for p in pins if str(p.get("name", "")) in keep_names]
+    if not filtered:
+        return pins
+    by_side: dict[str, list[dict[str, Any]]] = {}
+    for p in filtered:
+        side = p.get("side", "L")
+        by_side.setdefault(side, []).append(p)
+    for _side, side_pins in by_side.items():
+        n = len(side_pins)
+        if n == 1:
+            side_pins[0].pop("slot", None)
+        else:
+            for idx, p in enumerate(side_pins, start=1):
+                p["slot"] = f"{idx}/{n}"
+    return filtered
+
+
+def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = None) -> str:
     _ensure_drawing()
 
     component_type = arguments.get("component_type") or arguments.get("type")
@@ -413,6 +473,14 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
     eff_pins = arguments.get("pins") if arguments.get("pins") is not None else (custom_spec.get("pins") if custom_spec else None)
     eff_size = arguments.get("size") if arguments.get("size") is not None else (custom_spec.get("size") if custom_spec else None)
     eff_leadlen = arguments.get("leadlen") if arguments.get("leadlen") is not None else (custom_spec.get("leadlen") if custom_spec else None)
+
+    # Filter unused pins ONLY when enabled in the module library definition (hide_unused_pins: true)
+    # or explicitly requested via show_pins.
+    if custom_spec is not None and eff_pins:
+        if arguments.get("show_pins"):
+            eff_pins = _filter_and_reslot_pins(eff_pins, {str(x) for x in arguments["show_pins"]})
+        elif custom_spec.get("hide_unused_pins") and used_pins:
+            eff_pins = _filter_and_reslot_pins(eff_pins, used_pins)
 
     if ctype_lower == "opamp":
         # Default leads=True so op-amp pins have clean horizontal stubs and
@@ -440,8 +508,6 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
                 pin_kwargs["invert"] = True
             if p.get("decoration") in ("underline", "overline"):
                 pin_kwargs["decoration"] = str(p["decoration"])
-            if p.get("color"):
-                pin_kwargs["color"] = str(p["color"])
             if p.get("clk") and p.get("name"):
                 ic_clk_pins.append((str(p["name"]), side))
             ic_pins.append(elm.IcPin(**pin_kwargs))
@@ -451,13 +517,6 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
         if eff_leadlen is not None:
             init_kwargs["leadlen"] = float(eff_leadlen)
     elem = ComponentClass(**init_kwargs)
-
-    eff_color = arguments.get("color") or (custom_spec.get("color") if custom_spec else None)
-    eff_fill = arguments.get("fill") or (custom_spec.get("fill") if custom_spec else None)
-    if eff_color and hasattr(elem, "color"):
-        elem = elem.color(str(eff_color))
-    if eff_fill and hasattr(elem, "fill"):
-        elem = elem.fill(str(eff_fill))
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
@@ -963,8 +1022,7 @@ async def handle_list_tools() -> list[Tool]:
                                 },
                                 "size": {"type": "array", "items": {"type": "number"}},
                                 "leadlen": {"type": "number"},
-                                "color": {"type": "string"},
-                                "fill": {"type": "string"},
+                                "show_pins": {"type": "array", "items": {"type": "string"}},
                                 "length": {"type": "number"},
                             },
                         },
@@ -1118,8 +1176,7 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic'"},
                     "leadlen": {"type": "number", "description": "Pin lead length for type='ic'"},
-                    "color": {"type": "string", "description": "Optional stroke/border color (CSS or hex)"},
-                    "fill": {"type": "string", "description": "Optional fill color for blocks/custom modules (CSS or hex)"},
+                    "show_pins": {"type": "array", "items": {"type": "string"}, "description": "Optional pin name subset to display for custom library modules"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
                 "required": ["component_type", "component_id"],
@@ -1312,8 +1369,10 @@ async def handle_call_tool(
                     style=arguments.get("style", "iec"),
                 )
 
+            used_pins_map = _collect_used_pins(comp_list, conn_list, wire_list, lbl_list)
             for c in comp_list:
-                _do_add_component(c)
+                cid = c.get("component_id") or c.get("id")
+                _do_add_component(c, used_pins=used_pins_map.get(str(cid)) if cid else None)
             for conn in conn_list:
                 _do_connect_components(conn)
             for w in wire_list:
