@@ -8,6 +8,7 @@ circuit diagrams using schemdraw.
 
 import json
 import math
+import os
 import asyncio
 import base64
 from io import BytesIO
@@ -45,6 +46,9 @@ circuit_state: dict[str, Any] = {
 wire_segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
 label_points: list[tuple[float, float]] = []
 dot_points: list[tuple[float, float]] = []
+custom_modules: dict[str, dict[str, Any]] = {}
+custom_aliases: dict[str, str] = {}
+_custom_libs_loaded: bool = False
 _component_map_cache = None
 
 NON_TERMINAL_TYPES = {
@@ -146,6 +150,64 @@ def _build_component_map():
                 key = element_name.lower()
                 component_map[key] = element_class
     return component_map
+
+
+def _load_custom_libraries(force: bool = False):
+    """Load optional custom module definitions from JSON libraries (libraries/*.json and SCHEMDRAW_LIBS)."""
+    global custom_modules, custom_aliases, _custom_libs_loaded
+    if _custom_libs_loaded and not force:
+        return
+    custom_modules = {}
+    custom_aliases = {}
+    _custom_libs_loaded = True
+
+    json_files: list[Path] = []
+    disable_default = os.environ.get("SCHEMDRAW_DISABLE_DEFAULT_LIBS", "").lower() in ("1", "true", "yes")
+    if not disable_default:
+        default_dir = Path(__file__).resolve().parent / "libraries"
+        if default_dir.is_dir():
+            json_files.extend(sorted(default_dir.glob("*.json")))
+
+    env_libs = os.environ.get("SCHEMDRAW_LIBS", "")
+    if env_libs:
+        for raw_entry in env_libs.split(os.pathsep):
+            entry = raw_entry.strip()
+            if not entry:
+                continue
+            p = Path(entry)
+            if p.is_file() and p.suffix.lower() == ".json":
+                json_files.append(p)
+            elif p.is_dir():
+                json_files.extend(sorted(p.glob("*.json")))
+
+    seen: set[Path] = set()
+    for jf in json_files:
+        resolved = jf.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        try:
+            data = json.loads(resolved.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        for mod_name, spec in data.items():
+            if not isinstance(spec, dict):
+                continue
+            key = str(mod_name).lower()
+            custom_modules[key] = spec
+            for alias in spec.get("aliases", []) or []:
+                if isinstance(alias, str) and alias.strip():
+                    custom_aliases[alias.lower()] = key
+
+
+def _get_custom_module(component_type: str) -> dict[str, Any] | None:
+    """Look up a custom JSON module definition by name or alias."""
+    _load_custom_libraries()
+    key = component_type.lower()
+    key = custom_aliases.get(key, key)
+    return custom_modules.get(key)
 
 
 def get_component_class(component_type: str):
@@ -336,13 +398,22 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
     if not component_type or not component_id:
         raise ValueError("add_component requires component_type (or type) and component_id (or id)")
 
-    ComponentClass = get_component_class(component_type)
-    if ComponentClass is None:
-        raise ValueError(f"Unknown component type: {component_type}")
+    custom_spec = _get_custom_module(component_type)
+    if custom_spec is not None:
+        ComponentClass = elm.Ic
+        ctype_lower = "ic"
+    else:
+        ComponentClass = get_component_class(component_type)
+        if ComponentClass is None:
+            raise ValueError(f"Unknown component type: {component_type}")
+        ctype_lower = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
 
     init_kwargs: dict[str, Any] = {}
-    ctype_lower = COMPONENT_ALIASES.get(component_type.lower(), component_type.lower())
     ic_clk_pins: list[tuple[str, str]] = []
+    eff_pins = arguments.get("pins") if arguments.get("pins") is not None else (custom_spec.get("pins") if custom_spec else None)
+    eff_size = arguments.get("size") if arguments.get("size") is not None else (custom_spec.get("size") if custom_spec else None)
+    eff_leadlen = arguments.get("leadlen") if arguments.get("leadlen") is not None else (custom_spec.get("leadlen") if custom_spec else None)
+
     if ctype_lower == "opamp":
         # Default leads=True so op-amp pins have clean horizontal stubs and
         # vertical wires never hug the triangle edge.
@@ -351,9 +422,9 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
         # Default circle=True in IEC/GOST style to match Russian schematics
         default_circle = circuit_state.get("style", "iec") == "iec"
         init_kwargs["circle"] = bool(arguments.get("circle", default_circle))
-    elif ctype_lower == "ic" and arguments.get("pins"):
+    elif ctype_lower == "ic" and eff_pins:
         ic_pins = []
-        for p in arguments["pins"]:
+        for p in eff_pins:
             side = p.get("side", "L")
             pin_kwargs: dict[str, Any] = {
                 "name": p.get("name"),
@@ -369,15 +440,24 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
                 pin_kwargs["invert"] = True
             if p.get("decoration") in ("underline", "overline"):
                 pin_kwargs["decoration"] = str(p["decoration"])
+            if p.get("color"):
+                pin_kwargs["color"] = str(p["color"])
             if p.get("clk") and p.get("name"):
                 ic_clk_pins.append((str(p["name"]), side))
             ic_pins.append(elm.IcPin(**pin_kwargs))
         init_kwargs["pins"] = ic_pins
-        if arguments.get("size") and len(arguments["size"]) >= 2:
-            init_kwargs["size"] = (float(arguments["size"][0]), float(arguments["size"][1]))
-        if arguments.get("leadlen") is not None:
-            init_kwargs["leadlen"] = float(arguments["leadlen"])
+        if eff_size and len(eff_size) >= 2:
+            init_kwargs["size"] = (float(eff_size[0]), float(eff_size[1]))
+        if eff_leadlen is not None:
+            init_kwargs["leadlen"] = float(eff_leadlen)
     elem = ComponentClass(**init_kwargs)
+
+    eff_color = arguments.get("color") or (custom_spec.get("color") if custom_spec else None)
+    eff_fill = arguments.get("fill") or (custom_spec.get("fill") if custom_spec else None)
+    if eff_color and hasattr(elem, "color"):
+        elem = elem.color(str(eff_color))
+    if eff_fill and hasattr(elem, "fill"):
+        elem = elem.fill(str(eff_fill))
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
@@ -437,12 +517,14 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
             elem = elem.at(pt)
             resolved_pos = [round(float(pt[0]), 3), round(float(pt[1]), 3)]
 
-    label = arguments.get("label")
+    label = arguments.get("label") if arguments.get("label") is not None else (custom_spec.get("label") if custom_spec else None)
     value = arguments.get("value")
     label_loc = arguments.get("label_loc")
     if label_loc:
         mapped_loc = LABEL_LOC_MAP.get(direction, {}).get(label_loc, label_loc)
         lbl_kwargs = {"loc": mapped_loc}
+    elif custom_spec is not None and label:
+        lbl_kwargs = {"loc": "center"}
     else:
         lbl_kwargs = {}
     if label and value:
@@ -454,11 +536,11 @@ def _do_add_component(arguments: dict[str, Any]) -> str:
 
     component = current_drawing.add(elem)
     components[component_id] = component
-    component_types[component_id] = component_type
+    component_types[component_id] = "ic" if custom_spec is not None else component_type
 
     # Draw crisp edge-triggered clock triangles for IC pins marked clk=True
     if ic_clk_pins:
-        leadlen = float(arguments.get("leadlen", 0.5))
+        leadlen = float(eff_leadlen if eff_leadlen is not None else 0.5)
         t_sz = 0.18
         abs_anc = getattr(component, "absanchors", {})
         for pname, side in ic_clk_pins:
@@ -881,6 +963,8 @@ async def handle_list_tools() -> list[Tool]:
                                 },
                                 "size": {"type": "array", "items": {"type": "number"}},
                                 "leadlen": {"type": "number"},
+                                "color": {"type": "string"},
+                                "fill": {"type": "string"},
                                 "length": {"type": "number"},
                             },
                         },
@@ -1034,6 +1118,8 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic'"},
                     "leadlen": {"type": "number", "description": "Pin lead length for type='ic'"},
+                    "color": {"type": "string", "description": "Optional stroke/border color (CSS or hex)"},
+                    "fill": {"type": "string", "description": "Optional fill color for blocks/custom modules (CSS or hex)"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
                 },
                 "required": ["component_type", "component_id"],
@@ -1346,6 +1432,17 @@ async def handle_call_tool(
                 for element_name in valid_elements:
                     components_list.append(f"  - {mod_name}.{element_name}")
                 total_elements += len(valid_elements)
+            _load_custom_libraries()
+            if custom_modules:
+                components_list.append("\n--- Custom Libraries ---")
+                for mod_name in sorted(custom_modules.keys()):
+                    spec = custom_modules[mod_name]
+                    desc = spec.get("description", "")
+                    aliases = spec.get("aliases", [])
+                    suffix = f" (aliases: {', '.join(aliases)})" if aliases else ""
+                    desc_part = f": {desc}" if desc else ""
+                    components_list.append(f"  - custom.{mod_name}{desc_part}{suffix}")
+                total_elements += len(custom_modules)
             components_list.append("\n--- Total ---")
             components_list.append(f"Total elements across all modules: {total_elements}")
             return [TextContent(type="text", text="\n".join(components_list))]

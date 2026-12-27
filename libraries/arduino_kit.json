@@ -1,0 +1,96 @@
+{
+  "arduino_nano": {
+    "description": "Arduino Nano (ATmega328P) board",
+    "aliases": ["nano"],
+    "label": "Arduino Nano\n(ATmega328P)",
+    "size": [3.8, 6.2],
+    "color": "#00695c",
+    "fill": "#e0f2f1",
+    "pins": [
+      {"name": "5V", "side": "T", "color": "#d32f2f"},
+      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "RST", "side": "L", "slot": "1/3", "invert": true},
+      {"name": "A4", "side": "L", "slot": "2/3", "color": "#1565c0"},
+      {"name": "A5", "side": "L", "slot": "3/3", "color": "#1565c0"},
+      {"name": "D2", "side": "R", "slot": "1/5"},
+      {"name": "D3", "side": "R", "slot": "2/5"},
+      {"name": "D4", "side": "R", "slot": "3/5"},
+      {"name": "D5", "side": "R", "slot": "4/5"},
+      {"name": "SCK", "side": "R", "slot": "5/5", "clk": true}
+    ]
+  },
+  "lcd1602_i2c": {
+    "description": "LCD 1602 character display with I2C backpack (0x27/0x3F)",
+    "aliases": ["lcd1602"],
+    "label": "LCD 1602\nI2C",
+    "size": [3.6, 2.8],
+    "color": "#2e7d32",
+    "fill": "#e8f5e9",
+    "pins": [
+      {"name": "VCC", "side": "T", "color": "#d32f2f"},
+      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "SDA", "side": "R", "slot": "1/2", "color": "#1565c0"},
+      {"name": "SCL", "side": "R", "slot": "2/2", "color": "#1565c0"}
+    ]
+  },
+  "hc_sr04": {
+    "description": "HC-SR04 ultrasonic distance sensor",
+    "aliases": ["ultrasonic"],
+    "label": "HC-SR04",
+    "size": [3.6, 2.4],
+    "color": "#1565c0",
+    "fill": "#e3f2fd",
+    "pins": [
+      {"name": "VCC", "side": "T", "color": "#d32f2f"},
+      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "TRIG", "side": "L", "slot": "1/2"},
+      {"name": "ECHO", "side": "L", "slot": "2/2"}
+    ]
+  },
+  "dht22": {
+    "description": "DHT22 temperature and humidity sensor",
+    "aliases": ["dht11"],
+    "label": "DHT22",
+    "size": [3.4, 2.2],
+    "color": "#455a64",
+    "fill": "#eceff1",
+    "pins": [
+      {"name": "VCC", "side": "T", "color": "#d32f2f"},
+      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "DATA", "side": "L", "color": "#2e7d32"}
+    ]
+  },
+  "relay_1ch": {
+    "description": "1-channel 5V relay module (active-low trigger)",
+    "aliases": ["relay_module"],
+    "label": "Relay 1CH",
+    "size": [3.6, 2.8],
+    "color": "#bf360c",
+    "fill": "#fbe9e7",
+    "pins": [
+      {"name": "VCC", "side": "T", "color": "#d32f2f"},
+      {"name": "GND", "side": "B", "color": "#212121"},
+      {"name": "IN", "side": "L", "invert": true},
+      {"name": "COM", "side": "R", "slot": "1/3"},
+      {"name": "NO", "side": "R", "slot": "2/3"},
+      {"name": "NC", "side": "R", "slot": "3/3"}
+    ]
+  },
+  "cd4051": {
+    "description": "CD4051 / 74HC4051 8-channel analog multiplexer",
+    "aliases": ["mux8"],
+    "label": "CD4051\n8:1 MUX",
+    "size": [3.0, 3.4],
+    "color": "#37474f",
+    "fill": "#f5f5f5",
+    "pins": [
+      {"name": "VDD", "side": "T", "color": "#d32f2f"},
+      {"name": "VSS", "side": "B", "color": "#212121"},
+      {"name": "S0", "side": "L", "slot": "1/4"},
+      {"name": "S1", "side": "L", "slot": "2/4"},
+      {"name": "S2", "side": "L", "slot": "3/4"},
+      {"name": "EN", "side": "L", "slot": "4/4", "invert": true},
+      {"name": "Z", "side": "R"}
+    ]
+  }
+}
