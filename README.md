@@ -10,9 +10,11 @@ Forked from [`fukayatti/schemdraw-mcp-server`](https://github.com/fukayatti/sche
 
 ## Features
 
-- **IEC / GOST Default Style**: Uses rectangular IEC resistors (`STYLE_IEC`, matching Russian GOST 2.728-74) by default, with an optional `style: "ieee"` parameter for zigzag resistors.
-- **Batch Circuit Building & Automatic Checks**: Build an entire circuit in one `build_circuit` JSON call, inspect it with `get_circuit_state`, and automatically catch `unconnected_pins` and `dangling_wires` before exporting.
-- **Full Schemdraw Element Support**: Dynamically exposes elements from `schemdraw.elements`, `schemdraw.logic`, and `schemdraw.dsp`.
+- **IEC / GOST Default Style**: Uses rectangular IEC resistors (`STYLE_IEC`, matching Russian GOST 2.728-74) and rectangular `Wheatstone` bridges by default, with an optional `style: "ieee"` parameter for zigzag resistors.
+- **Extra IEC / GOST Symbols (`extra_elements.py`)**: Adds `CapacitorPolar` (electrolytic with `+`), `Varistor` (MOV/VDR), `Buzzer`, `OptoTriac`, `HallSensor`, and GOST 2.743-91 rectangular logic gates (`GostAnd`, `GostNand`, `GostOr`, `GostNor`, `GostXor`, `GostXnor`, `GostNot`) rendered with a pure vector `&` glyph for clean PNG and SVG export.
+- **Full Schemdraw Element Support**: Dynamically exposes elements from `schemdraw.elements`, `schemdraw.logic` (including `functools.partial` gates: `Nand`, `Nor`, `Xor`, `Xnor`, `SchmittNand`), `schemdraw.dsp`, and `extra_elements`. Preserves `elm` > `logic` > `dsp` bare-name priority and supports module-qualified names (`elm.speaker`, `dsp.speaker`, `logic.nand`, `extra.buzzer`).
+- **Batch Circuit Building & Automatic Checks**: Build an entire circuit in one `build_circuit` JSON call, inspect it with `get_circuit_state`, and automatically catch `unconnected_pins` (across 2-terminal, 3-pin, op-amp, transistor, logic gate, flip-flop, transformer, regulator, optocoupler, opto-triac, Hall sensor, relay, switch, potentiometer, rectifier, and Wheatstone elements), `dangling_wires`, and `label_overlaps`.
+- **Forwarded Constructor Parameters**: Configure standard elements directly via JSON kwargs (`polar`, `core`, `loops`, `t1`/`t2`, `loop`, `sign`, `inputs`, `inputnots`, `rows`/`cols`/`pinsleft`/`pinsright`/`shownumber`/`header_style`, `pins`/`names`/`notch`, `demux`, `response`, `digit`/`decimal`/`segcolor`/`anode`/`cathode`, `vout`/`labels`).
 - **Multi-Pin Anchor Wiring**: Connect op-amps (`in1`, `in2`, `out`), BJTs (`base`, `collector`, `emitter`), MOSFETs (`gate`, `drain`, `source`), and any other element by anchor name.
 - **Orthogonal & Waypoint Routing**: Supports `straight`, `hv`, `vh`, `manhattan`, and custom `waypoints` routing with optional junction dots.
 - **Screen-Space Label Placement**: `label_loc` (`top`, `bottom`, `left`, `right`, `center`) maps cleanly to screen coordinates even for vertical/reversed components, with no label truncation.
@@ -62,6 +64,15 @@ python server.py
 }
 ```
 
+## Visual Element Catalog
+
+Browse all rendered standard elements by category (IEC/GOST default, pure black-and-white) in **[Doc/README.md](Doc/README.md)**, and the starter custom module library in **[libraries/arduino_kit_preview.png](libraries/arduino_kit_preview.png)** ([SVG](libraries/arduino_kit_preview.svg)).
+
+To regenerate the standard element catalog PNGs in `Doc/`:
+```bash
+python scripts/render_standard_catalog.py --out-dir Doc --dpi 150 --style iec
+```
+
 ## Available MCP Tools
 
 | Tool | Description |
@@ -69,7 +80,7 @@ python server.py
 | `build_circuit` | Build an entire circuit in one batch call (`components`, `connections`, `wires`, `labels`, `save`, optional `style` and `strict_symbols`) and return `warnings` (`unconnected_pins`, `dangling_wires`, `label_overlaps`). |
 | `get_circuit_state` | Return the full JSON state of the active circuit (components, anchors, connections, wires, labels) plus `warnings` for inspection or targeted fixes. |
 | `create_circuit` | Create a new circuit diagram with optional `title`, `fontsize`, `style`, and `strict_symbols`. |
-| `add_component` | Add any `schemdraw` element with `position` or `at_component`/`at_anchor`, `anchor`, `direction`, `flip`, `reverse`, `length`, `label`, `value`, screen-space `label_loc`, and optional `strict_symbols`. |
+| `add_component` | Add any `schemdraw` or `extra` element (bare or module-qualified like `dsp.speaker`) with placement, orientation, labels, and optional constructor kwargs (`polar`, `core`, `loops`, `t1`/`t2`, `inputs`, `inputnots`, `response`, `vout`, `rows`/`cols`/`header_style`, `pins`/`names`, `digit`, etc.). |
 | `connect_components` | Wire two components by `from_anchor` / `to_anchor` using `straight`, `hv`, `vh`, `manhattan`, or custom `waypoints`, with `wire`, `dot`, `dot_end`, or `dot_both` styles. |
 | `get_component_anchors` | Return exact `[x, y]` coordinates of every anchor on a placed component. |
 | `draw_wire` | Draw a polyline wire/bus through explicit `[x, y]` points (optional `dot_start`, `dot_end`, `dashed`). |

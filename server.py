@@ -6,9 +6,11 @@ Provides tools for creating, editing, inspecting, validating, and exporting
 circuit diagrams using schemdraw.
 """
 
+import functools
 import json
 import math
 import os
+import re
 import asyncio
 import base64
 from io import BytesIO
@@ -26,6 +28,7 @@ from custom_symbols import (
     default_strict_symbols,
     discover_symbol_renderer,
 )
+from extra_elements import EXTRA_ELEMENTS, WheatstoneIEC
 from mcp.server.models import InitializationOptions
 from mcp.server import NotificationOptions, Server
 from mcp.server.stdio import stdio_server
@@ -63,14 +66,50 @@ _component_map_cache = None
 NON_TERMINAL_TYPES = {
     "ground",
     "gnd",
+    "groundchassis",
+    "groundsignal",
     "vdd",
     "vss",
     "dot",
     "label",
     "line",
+    "wire",
     "gap",
     "arrow",
+    "arrowhead",
     "currentlabel",
+    "currentlabelinline",
+    "voltagelabelarc",
+    "annotate",
+    "tag",
+    "zlabel",
+    "arc2",
+    "arc3",
+    "arcn",
+    "arcz",
+    "ortholines",
+    "rightlines",
+    "busconnect",
+    "busline",
+    "databusline",
+}
+
+EXCLUDED_RAW_ELEMENTS = {
+    "Element",
+    "Element2Term",
+    "ElementCompound",
+    "ElementDrawing",
+    "IcPin",
+    "ArcLoop",
+    "BitField",
+    "Container",
+    "ElementImage",
+    "ElementTwoport",
+    "Encircle",
+    "EncircleBox",
+    "LoopCurrent",
+    "Table",
+    "TimingDiagram",
 }
 
 COMPONENT_ALIASES = {
@@ -93,7 +132,28 @@ COMPONENT_ALIASES = {
     "nand_gate": "nand",
     "nor_gate": "nor",
     "xor_gate": "xor",
+    "xnor_gate": "xnor",
+    "schmitt_nand": "schmittnand",
     "gnd": "ground",
+    "electrolytic": "capacitorpolar",
+    "cap_polar": "capacitorpolar",
+    "elcap": "capacitorpolar",
+    "capacitor_polar": "capacitorpolar",
+    "mov": "varistor",
+    "vdr": "varistor",
+    "piezo": "buzzer",
+    "sounder": "buzzer",
+    "opto_triac": "optotriac",
+    "moc3021": "optotriac",
+    "hall": "hallsensor",
+    "hall_sensor": "hallsensor",
+    "gost_and": "gostand",
+    "gost_nand": "gostnand",
+    "gost_or": "gostor",
+    "gost_nor": "gostnor",
+    "gost_xor": "gostxor",
+    "gost_xnor": "gostxnor",
+    "gost_not": "gostnot",
 }
 
 LABEL_LOC_MAP = {
@@ -150,21 +210,38 @@ def reset_drawing(
     dot_points = []
 
 
+def _is_valid_element_factory(name: str, obj: Any) -> bool:
+    """Return True if obj is a concrete schemdraw.elements.Element class or functools.partial."""
+    if name in EXCLUDED_RAW_ELEMENTS:
+        return False
+    target = obj.func if isinstance(obj, functools.partial) else obj
+    return isinstance(target, type) and issubclass(target, elm.Element)
+
+
 def _build_component_map():
-    """Dynamically build a lowercase component name -> class map from schemdraw."""
+    """Dynamically build a lowercase component name -> factory map from schemdraw and extra_elements."""
     modules_to_inspect = [
         (elm, "elm"),
         (logic, "logic"),
         (dsp, "dsp"),
     ]
     component_map = {}
-    for module, _name in modules_to_inspect:
+    for module, mod_name in modules_to_inspect:
         element_list = [e_name for e_name in dir(module) if e_name[0].isupper()]
         for element_name in element_list:
-            element_class = getattr(module, element_name)
-            if isinstance(element_class, type):
-                key = element_name.lower()
-                component_map[key] = element_class
+            element_obj = getattr(module, element_name)
+            if not _is_valid_element_factory(element_name, element_obj):
+                continue
+            key = element_name.lower()
+            component_map[f"{mod_name}.{key}"] = element_obj
+            # Preserve elm > logic > dsp priority for bare names so dsp.Speaker never shadows elm.Speaker
+            if key not in component_map:
+                component_map[key] = element_obj
+    for element_name, element_cls in EXTRA_ELEMENTS.items():
+        key = element_name.lower()
+        component_map[f"extra.{key}"] = element_cls
+        if key not in component_map:
+            component_map[key] = element_cls
     return component_map
 
 
@@ -274,16 +351,46 @@ def _point_on_segment(
 
 def _get_terminal_anchors(comp: Any, ctype: str) -> list[str]:
     """Select electrical terminal anchors to check for a component."""
-    if ctype.lower() in NON_TERMINAL_TYPES:
+    bare_ctype = COMPONENT_ALIASES.get(ctype.lower(), ctype.lower()).split(".", 1)[-1]
+    if bare_ctype in NON_TERMINAL_TYPES:
         return []
     anchors_dict = getattr(comp, "absanchors", {})
     keys = set(anchors_dict.keys())
-    if {"in1", "in2", "out"} <= keys:
-        return ["in1", "in2", "out"]
+    if "out" in keys:
+        in_keys = sorted(
+            [k for k in keys if re.fullmatch(r"in\d+", k)],
+            key=lambda s: int(s[2:]),
+        )
+        if in_keys:
+            return in_keys + ["out"]
+    if {"anode", "cathode", "collector", "emitter"} <= keys:
+        return ["anode", "cathode", "collector", "emitter"]
+    if {"anode", "cathode", "mt1", "mt2"} <= keys:
+        return ["anode", "cathode", "mt1", "mt2"]
     if {"base", "collector", "emitter"} <= keys:
         return ["base", "collector", "emitter"]
     if {"gate", "drain", "source"} <= keys:
         return ["gate", "drain", "source"]
+    if {"D", "CLK", "Q", "Qbar"} <= keys:
+        return ["D", "CLK", "Q", "Qbar"]
+    if {"J", "K", "CLK", "Q", "Qbar"} <= keys:
+        return ["J", "K", "CLK", "Q", "Qbar"]
+    if {"p1", "p2", "s1", "s2"} <= keys:
+        return ["p1", "p2", "s1", "s2"]
+    if {"in", "out", "gnd"} <= keys:
+        return ["in", "out", "gnd"]
+    if {"vcc", "gnd", "out"} <= keys:
+        return ["vcc", "gnd", "out"]
+    if {"in1", "in2", "a", "b"} <= keys:
+        return ["in1", "in2", "a", "b"]
+    if {"a", "b", "c"} <= keys:
+        return ["a", "b", "c"]
+    if {"start", "end", "tap"} <= keys:
+        return ["start", "end", "tap"]
+    if {"N", "S", "E", "W"} <= keys:
+        return ["N", "S", "E", "W"]
+    if {"in1", "in2"} <= keys:
+        return ["in1", "in2"]
     if {"start", "end"} <= keys:
         return ["start", "end"]
     return []
@@ -535,6 +642,36 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         elif custom_spec.get("hide_unused_pins") and used_pins:
             eff_pins = _filter_and_reslot_pins(eff_pins, used_pins)
 
+    bare_type = ctype_lower.split(".", 1)[-1]
+    forwarded_spec_keys: tuple[str, ...] = (
+        "polar",
+        "core",
+        "loops",
+        "t1",
+        "t2",
+        "loop",
+        "sign",
+        "inputs",
+        "inputnots",
+        "rows",
+        "cols",
+        "pinsleft",
+        "pinsright",
+        "shownumber",
+        "header_style",
+        "names",
+        "notch",
+        "demux",
+        "response",
+        "digit",
+        "decimal",
+        "segcolor",
+        "anode",
+        "cathode",
+        "vout",
+        "labels",
+    )
+
     used_builder = False
     if custom_spec is not None:
         elem = build_custom_element(
@@ -553,17 +690,28 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
             and custom_renderer[0] == "builder"
             and not isinstance(elem, SmartIc)
         )
-    elif ctype_lower == "opamp":
+    elif bare_type == "wheatstone":
+        if arguments.get("vout") is not None:
+            init_kwargs["vout"] = bool(arguments["vout"])
+        if arguments.get("labels") is not None:
+            init_kwargs["labels"] = list(arguments["labels"])
+        if circuit_state.get("style", "iec") == "iec":
+            elem = WheatstoneIEC(**init_kwargs)
+        else:
+            elem = ComponentClass(**init_kwargs)
+    elif bare_type == "opamp":
         # Default leads=True so op-amp pins have clean horizontal stubs and
         # vertical wires never hug the triangle edge.
         init_kwargs["leads"] = bool(arguments.get("leads", True))
+        if arguments.get("sign") is not None:
+            init_kwargs["sign"] = bool(arguments["sign"])
         elem = ComponentClass(**init_kwargs)
-    elif ctype_lower in ("bjtnpn", "bjtpnp", "bjt", "bjt2", "bjtnpn2", "bjtpnp2", "jfetn", "jfetp", "jfet"):
+    elif bare_type in ("bjtnpn", "bjtpnp", "bjt", "bjt2", "bjtnpn2", "bjtpnp2", "jfetn", "jfetp", "jfet"):
         # Default circle=True in IEC/GOST style to match Russian schematics
         default_circle = circuit_state.get("style", "iec") == "iec"
         init_kwargs["circle"] = bool(arguments.get("circle", default_circle))
         elem = ComponentClass(**init_kwargs)
-    elif ctype_lower == "ic" and eff_pins:
+    elif bare_type == "ic" and isinstance(eff_pins, list) and eff_pins:
         ic_kwargs, ic_clk_pins, leadlen_val = build_ic_kwargs(eff_pins, eff_size, eff_leadlen)
         elem = SmartIc(
             clk_pins=ic_clk_pins,
@@ -573,13 +721,84 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
             explicit_label_loc=explicit_label_loc,
             **ic_kwargs,
         )
+    elif bare_type in ("capacitor", "capacitor2"):
+        if arguments.get("polar") is not None:
+            init_kwargs["polar"] = bool(arguments["polar"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "inductor":
+        if arguments.get("core") is not None:
+            init_kwargs["core"] = int(arguments["core"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "inductor2":
+        if arguments.get("loops") is not None:
+            init_kwargs["loops"] = int(arguments["loops"])
+        if arguments.get("core") is not None:
+            init_kwargs["core"] = int(arguments["core"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "transformer":
+        for k in ("t1", "t2"):
+            if arguments.get(k) is not None:
+                init_kwargs[k] = int(arguments[k])
+        for k in ("core", "loop"):
+            if arguments.get(k) is not None:
+                init_kwargs[k] = bool(arguments[k])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "header":
+        for k in ("rows", "cols"):
+            if arguments.get(k) is not None:
+                init_kwargs[k] = int(arguments[k])
+        for k in ("pinsleft", "pinsright"):
+            if arguments.get(k) is not None:
+                init_kwargs[k] = list(arguments[k])
+        if arguments.get("shownumber") is not None:
+            init_kwargs["shownumber"] = bool(arguments["shownumber"])
+        if arguments.get("header_style") is not None:
+            init_kwargs["style"] = str(arguments["header_style"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "icdip":
+        if arguments.get("pins") is not None and not isinstance(arguments["pins"], list):
+            init_kwargs["pins"] = int(arguments["pins"])
+        if arguments.get("names") is not None:
+            init_kwargs["names"] = list(arguments["names"])
+        if arguments.get("notch") is not None:
+            init_kwargs["notch"] = bool(arguments["notch"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "multiplexer":
+        if arguments.get("demux") is not None:
+            init_kwargs["demux"] = bool(arguments["demux"])
+        if arguments.get("size") is not None:
+            init_kwargs["size"] = tuple(arguments["size"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type in ("and", "nand", "or", "nor", "xor", "xnor", "schmittand", "schmittnand"):
+        if arguments.get("inputs") is not None:
+            init_kwargs["inputs"] = int(arguments["inputs"])
+        if arguments.get("inputnots") is not None:
+            init_kwargs["inputnots"] = [int(x) for x in arguments["inputnots"]]
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type in ("gostand", "gostnand", "gostor", "gostnor", "gostxor", "gostxnor"):
+        if arguments.get("inputs") is not None:
+            init_kwargs["inputs"] = int(arguments["inputs"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "filter":
+        if arguments.get("response") is not None:
+            init_kwargs["response"] = str(arguments["response"])
+        elem = ComponentClass(**init_kwargs)
+    elif bare_type == "sevensegment":
+        if arguments.get("digit") is not None:
+            init_kwargs["digit"] = arguments["digit"]
+        for k in ("decimal", "anode", "cathode"):
+            if arguments.get(k) is not None:
+                init_kwargs[k] = bool(arguments[k])
+        if arguments.get("segcolor") is not None:
+            init_kwargs["segcolor"] = str(arguments["segcolor"])
+        elem = ComponentClass(**init_kwargs)
     else:
         elem = ComponentClass(**init_kwargs)
 
     direction = arguments.get("direction", "right")
     direction_map = {"right": "right", "left": "left", "up": "up", "down": "down"}
     length = arguments.get("length")
-    if ctype_lower in ("ground", "gnd", "vdd", "vss"):
+    if bare_type in ("ground", "gnd", "groundchassis", "groundsignal", "vdd", "vss"):
         # In schemdraw, elm.Ground(), elm.Vdd(), and elm.Vss() are already vertical
         # by default; calling .up()/.down() rotates them sideways!
         if length is not None and hasattr(elem, "length"):
@@ -654,7 +873,7 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         "direction": direction,
         "position": resolved_pos,
     }
-    for opt_key in ("label", "value", "label_loc", "anchor", "at_component", "at_anchor", "flip", "reverse", "length", "strict_symbols"):
+    for opt_key in ("label", "value", "label_loc", "anchor", "at_component", "at_anchor", "flip", "reverse", "length", "strict_symbols") + forwarded_spec_keys:
         if arguments.get(opt_key) is not None:
             spec[opt_key] = arguments[opt_key]
     circuit_state["components"].append(spec)
@@ -1047,8 +1266,8 @@ async def handle_list_tools() -> list[Tool]:
                                 "leads": {"type": "boolean"},
                                 "circle": {"type": "boolean"},
                                 "pins": {
-                                    "type": "array",
-                                    "description": "Custom pins for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration})",
+                                    "type": ["array", "integer"],
+                                    "description": "Custom pin list for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration}) or integer pin count for type='icdip'",
                                     "items": {"type": "object"},
                                 },
                                 "size": {"type": "array", "items": {"type": "number"}},
@@ -1056,6 +1275,32 @@ async def handle_list_tools() -> list[Tool]:
                                 "show_pins": {"type": "array", "items": {"type": "string"}},
                                 "strict_symbols": {"type": "boolean"},
                                 "length": {"type": "number"},
+                                "polar": {"type": "boolean"},
+                                "core": {"type": ["integer", "boolean"]},
+                                "loops": {"type": "integer"},
+                                "t1": {"type": "integer"},
+                                "t2": {"type": "integer"},
+                                "loop": {"type": "boolean"},
+                                "sign": {"type": "boolean"},
+                                "inputs": {"type": "integer"},
+                                "inputnots": {"type": "array", "items": {"type": "integer"}},
+                                "rows": {"type": "integer"},
+                                "cols": {"type": "integer"},
+                                "pinsleft": {"type": "array", "items": {"type": "string"}},
+                                "pinsright": {"type": "array", "items": {"type": "string"}},
+                                "shownumber": {"type": "boolean"},
+                                "header_style": {"type": "string"},
+                                "names": {"type": "array", "items": {"type": "string"}},
+                                "notch": {"type": "boolean"},
+                                "demux": {"type": "boolean"},
+                                "response": {"type": "string"},
+                                "digit": {"type": ["integer", "string"]},
+                                "decimal": {"type": "boolean"},
+                                "segcolor": {"type": "string"},
+                                "anode": {"type": "boolean"},
+                                "cathode": {"type": "boolean"},
+                                "vout": {"type": "boolean"},
+                                "labels": {"type": "array", "items": {"type": "string"}},
                             },
                         },
                     },
@@ -1206,15 +1451,41 @@ async def handle_list_tools() -> list[Tool]:
                     "leads": {"type": "boolean", "description": "Include horizontal pin leads on op-amp (default: true)"},
                     "circle": {"type": "boolean", "description": "Draw transistor circle enclosure (default: true in iec/gost style)"},
                     "pins": {
-                        "type": "array",
-                        "description": "Custom pins for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration}). invert=true adds inversion bubble; clk=true adds edge-triggered clock triangle.",
+                        "type": ["array", "integer"],
+                        "description": "Custom pin list for type='ic' ({name, pin, side, slot, pos, invert, clk, decoration}) or integer pin count for type='icdip'",
                         "items": {"type": "object"},
                     },
-                    "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic'"},
+                    "size": {"type": "array", "items": {"type": "number"}, "description": "Explicit [width, height] for type='ic' or 'multiplexer'"},
                     "leadlen": {"type": "number", "description": "Pin lead length for type='ic'"},
                     "show_pins": {"type": "array", "items": {"type": "string"}, "description": "Optional pin name subset to display for custom library modules"},
                     "strict_symbols": {"type": "boolean", "description": "If true, force plain strict rectangular rendering for this custom module even if an extended Python symbol script exists"},
                     "length": {"type": "number", "description": "Optional explicit length (e.g. for lines/resistors)"},
+                    "polar": {"type": "boolean", "description": "Polarized flag for Capacitor/Capacitor2"},
+                    "core": {"type": ["integer", "boolean"], "description": "Core bar count (Inductor/Inductor2) or core flag (Transformer)"},
+                    "loops": {"type": "integer", "description": "Number of coils for Inductor2"},
+                    "t1": {"type": "integer", "description": "Primary coil turns for Transformer"},
+                    "t2": {"type": "integer", "description": "Secondary coil turns for Transformer"},
+                    "loop": {"type": "boolean", "description": "Loop style flag for Transformer"},
+                    "sign": {"type": "boolean", "description": "Show +/- signs on Opamp"},
+                    "inputs": {"type": "integer", "description": "Input count for multi-input logic and GOST gates"},
+                    "inputnots": {"type": "array", "items": {"type": "integer"}, "description": "1-based input indices to invert on logic gates"},
+                    "rows": {"type": "integer", "description": "Row count for Header"},
+                    "cols": {"type": "integer", "description": "Column count for Header"},
+                    "pinsleft": {"type": "array", "items": {"type": "string"}, "description": "Left pin labels for Header"},
+                    "pinsright": {"type": "array", "items": {"type": "string"}, "description": "Right pin labels for Header"},
+                    "shownumber": {"type": "boolean", "description": "Show pin numbers on Header"},
+                    "header_style": {"type": "string", "description": "Pin style for Header (mapped to schemdraw style)"},
+                    "names": {"type": "array", "items": {"type": "string"}, "description": "Pin names for IcDIP"},
+                    "notch": {"type": "boolean", "description": "Show orientation notch on IcDIP"},
+                    "demux": {"type": "boolean", "description": "Render Multiplexer as demultiplexer"},
+                    "response": {"type": "string", "description": "Filter response ('lp', 'hp', 'bp', 'notch')"},
+                    "digit": {"type": ["integer", "string"], "description": "Displayed digit for SevenSegment"},
+                    "decimal": {"type": "boolean", "description": "Show decimal point on SevenSegment"},
+                    "segcolor": {"type": "string", "description": "Active segment color for SevenSegment"},
+                    "anode": {"type": "boolean", "description": "Common anode label flag for SevenSegment"},
+                    "cathode": {"type": "boolean", "description": "Common cathode label flag for SevenSegment"},
+                    "vout": {"type": "boolean", "description": "Add vo1/vo2 output terminals on Wheatstone bridge"},
+                    "labels": {"type": "array", "items": {"type": "string"}, "description": "Optional arm labels for Wheatstone bridge"},
                 },
                 "required": ["component_type", "component_id"],
             },
@@ -1528,10 +1799,15 @@ async def handle_call_tool(
                 if not element_list:
                     components_list.append("(no public elements in this module)")
                     continue
-                valid_elements = [e for e in element_list if isinstance(getattr(module, e), type)]
+                valid_elements = [e for e in element_list if _is_valid_element_factory(e, getattr(module, e))]
                 for element_name in valid_elements:
                     components_list.append(f"  - {mod_name}.{element_name}")
                 total_elements += len(valid_elements)
+            if EXTRA_ELEMENTS:
+                components_list.append("\n--- extra (IEC/GOST Extra Elements) ---")
+                for element_name in sorted(EXTRA_ELEMENTS.keys()):
+                    components_list.append(f"  - extra.{element_name}")
+                total_elements += len(EXTRA_ELEMENTS)
             _load_custom_libraries()
             if custom_modules:
                 components_list.append("\n--- Custom Libraries ---")
