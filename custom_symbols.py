@@ -12,6 +12,7 @@ SCHEMDRAW_STRICT_SYMBOLS=1 or per-circuit / per-component via strict_symbols=Tru
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import os
 import sys
 from pathlib import Path
@@ -43,6 +44,7 @@ class SymbolContext:
         spec: dict[str, Any],
         pins: list[dict[str, Any]],
         label: str | None = None,
+        params: dict[str, Any] | None = None,
     ) -> None:
         self.ic = ic
         self.w = float(w)
@@ -51,7 +53,36 @@ class SymbolContext:
         self.pins = pins
         self.sides_used: set[str] = {str(p.get("side", "L")) for p in pins}
         self.label: str | None = label
+        self.params: dict[str, Any] = dict(params or {})
         self._hide_default_label: bool = False
+
+    def pin_pos(self, anchor_name: str) -> tuple[float, float] | None:
+        """Return local (x, y) coordinates of an active pin anchor if present."""
+        pt = self.ic.anchors.get(anchor_name)
+        if pt is None:
+            return None
+        return (float(pt[0]), float(pt[1]))
+
+    def pin_y(self, anchor_name: str) -> float | None:
+        """Return local y coordinate of an active pin anchor if present."""
+        pos = self.pin_pos(anchor_name)
+        return pos[1] if pos is not None else None
+
+    def pin_side_ys(self, side: str) -> list[tuple[str, float]]:
+        """Return [(anchor_key, y), ...] sorted top-to-bottom for active pins on `side`."""
+        side_up = str(side).upper()
+        result: list[tuple[str, float]] = []
+        for p in self.pins:
+            if str(p.get("side", "L")).upper() != side_up:
+                continue
+            key = str(p.get("anchorname") or p.get("name") or "")
+            if not key:
+                continue
+            y = self.pin_y(key)
+            if y is not None:
+                result.append((key, y))
+        result.sort(key=lambda item: item[1], reverse=True)
+        return result
 
     def safe_rect(self, pad: float = 0.15) -> tuple[float, float, float, float]:
         """Compute an inner (x1, y1, x2, y2) rectangle guaranteed clear of active pin labels."""
@@ -264,6 +295,7 @@ class SmartIc(elm.Ic):
         active_pins: list[dict[str, Any]] | None = None,
         resolved_label: str | None = None,
         explicit_label_loc: bool = False,
+        resolved_params: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
@@ -274,6 +306,7 @@ class SmartIc(elm.Ic):
         self._active_pins = active_pins or []
         self._resolved_label = resolved_label
         self._explicit_label_loc = explicit_label_loc
+        self._resolved_params = dict(resolved_params or {})
 
     def _draw_clk_triangles_local(self) -> None:
         """Append crisp edge-triggered clock triangles in local coordinates."""
@@ -314,6 +347,7 @@ class SmartIc(elm.Ic):
                 spec=self._symbol_spec,
                 pins=self._active_pins,
                 label=self._resolved_label,
+                params=self._resolved_params,
             )
             try:
                 self._draw_fn(ctx)
@@ -396,18 +430,12 @@ def _lookup_renderer_in_module(
     return None
 
 
-def discover_symbol_renderer(
+def _candidate_script_paths(
     mod_name: str,
     spec: dict[str, Any],
     lib_json_path: Path | None,
-) -> tuple[str, Callable[..., Any]] | None:
-    """Discover an optional extended-symbol Python renderer for a custom library module.
-
-    Priority order:
-      1. Explicit `spec["script"]` path (relative to `lib_json_path.parent` if not absolute)
-      2. Per-module script `<lib_dir>/<lib_stem>/<mod_name>.py`
-      3. Companion library script `<lib_dir>/<lib_stem>.py`
-    """
+) -> list[tuple[Path, bool]]:
+    """Return ordered (script_path, allow_generic) candidates for a custom module."""
     candidates: list[tuple[Path, bool]] = []
     lib_dir = lib_json_path.resolve().parent if lib_json_path else None
     lib_stem = lib_json_path.stem if lib_json_path else None
@@ -427,7 +455,22 @@ def discover_symbol_renderer(
         if companion.is_file():
             candidates.append((companion, False))
 
-    for script_path, allow_generic in candidates:
+    return candidates
+
+
+def discover_symbol_renderer(
+    mod_name: str,
+    spec: dict[str, Any],
+    lib_json_path: Path | None,
+) -> tuple[str, Callable[..., Any]] | None:
+    """Discover an optional extended-symbol Python renderer for a custom library module.
+
+    Priority order:
+      1. Explicit `spec["script"]` path (relative to `lib_json_path.parent` if not absolute)
+      2. Per-module script `<lib_dir>/<lib_stem>/<mod_name>.py`
+      3. Companion library script `<lib_dir>/<lib_stem>.py`
+    """
+    for script_path, allow_generic in _candidate_script_paths(mod_name, spec, lib_json_path):
         if not script_path.is_file():
             continue
         module = _load_python_module(script_path)
@@ -438,6 +481,82 @@ def discover_symbol_renderer(
             return found
 
     return None
+
+
+def _lookup_resolver_in_module(
+    module: Any,
+    mod_name: str,
+    allow_generic: bool,
+) -> Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None:
+    """Find a parametric spec resolver callable for `mod_name` inside a Python module."""
+    lower = mod_name.lower()
+
+    resolvers = getattr(module, "RESOLVERS", None)
+    if isinstance(resolvers, dict):
+        fn = resolvers.get(mod_name) or resolvers.get(lower)
+        if callable(fn):
+            return fn
+
+    fn = getattr(module, f"resolve_{lower}", None) or getattr(module, f"resolve_{mod_name}", None)
+    if callable(fn):
+        return fn
+
+    if allow_generic:
+        fn = getattr(module, "resolve", None)
+        if callable(fn):
+            return fn
+
+    return None
+
+
+def discover_symbol_resolver(
+    mod_name: str,
+    spec: dict[str, Any],
+    lib_json_path: Path | None,
+) -> Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None:
+    """Discover an optional parametric resolver function for a custom library module."""
+    for script_path, allow_generic in _candidate_script_paths(mod_name, spec, lib_json_path):
+        if not script_path.is_file():
+            continue
+        module = _load_python_module(script_path)
+        if module is None:
+            continue
+        found = _lookup_resolver_in_module(module, mod_name, allow_generic=allow_generic)
+        if found is not None:
+            return found
+
+    return None
+
+
+def resolve_custom_spec(
+    spec: dict[str, Any],
+    resolver: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None,
+    params: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Merge module defaults with caller params and run optional parametric resolver.
+
+    Returns (merged_spec, resolved_params). Resolvers run regardless of strict_symbols
+    so plain rectangular blocks also adapt pin count and size dynamically.
+    """
+    defaults = spec.get("defaults")
+    merged_params: dict[str, Any] = dict(defaults) if isinstance(defaults, dict) else {}
+    if isinstance(params, dict):
+        for k, v in params.items():
+            if v is not None:
+                merged_params[k] = v
+
+    merged_spec = dict(spec)
+    if resolver is not None:
+        patch = resolver(spec, merged_params) or {}
+        if isinstance(patch, dict):
+            for key in ("pins", "size", "label", "leadlen"):
+                if key in patch and patch[key] is not None:
+                    merged_spec[key] = patch[key]
+            extra_params = patch.get("params")
+            if isinstance(extra_params, dict):
+                merged_params.update(extra_params)
+
+    return merged_spec, merged_params
 
 
 def build_ic_kwargs(
@@ -468,8 +587,15 @@ def build_ic_kwargs(
                 pin_kwargs["invert"] = True
             if p.get("decoration") in ("underline", "overline"):
                 pin_kwargs["decoration"] = str(p["decoration"])
-            if p.get("clk") and p.get("name"):
-                ic_clk_pins.append((str(p["name"]), side))
+            if p.get("anchorname") is not None:
+                pin_kwargs["anchorname"] = str(p["anchorname"])
+            if p.get("lblsize") is not None:
+                pin_kwargs["lblsize"] = float(p["lblsize"])
+            if p.get("invertradius") is not None:
+                pin_kwargs["invertradius"] = float(p["invertradius"])
+            clk_key = p.get("anchorname") or p.get("name")
+            if p.get("clk") and clk_key:
+                ic_clk_pins.append((str(clk_key), side))
             ic_pins.append(elm.IcPin(**pin_kwargs))
         init_kwargs["pins"] = ic_pins
 
@@ -496,13 +622,52 @@ def build_custom_element(
     explicit_label_loc: bool,
     renderer: tuple[str, Callable[..., Any]] | None,
     strict_symbols: bool = False,
+    params: dict[str, Any] | None = None,
+    resolver: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None,
 ) -> elm.Element:
     """Build either an extended custom element or a strict plain rectangular SmartIc."""
+    effective_spec = spec
+    resolved_params: dict[str, Any] = dict(params or {})
+
+    if resolver is not None and (params is not None or isinstance(spec.get("defaults"), dict)):
+        effective_spec, resolved_params = resolve_custom_spec(spec, resolver, params)
+        if eff_pins is None:
+            eff_pins = effective_spec.get("pins")
+        if eff_size is None:
+            eff_size = effective_spec.get("size")
+        if eff_leadlen is None:
+            eff_leadlen = effective_spec.get("leadlen")
+        if resolved_label is None:
+            resolved_label = effective_spec.get("label")
+
     init_kwargs, clk_pins, leadlen_val = build_ic_kwargs(eff_pins, eff_size, eff_leadlen)
 
     if renderer is not None and not strict_symbols and renderer[0] == "builder":
         try:
-            elem = renderer[1](spec, eff_pins or [], eff_size, resolved_label, leadlen_val)
+            builder_fn = renderer[1]
+            sig = inspect.signature(builder_fn)
+            if "params" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            ):
+                elem = builder_fn(
+                    effective_spec,
+                    eff_pins or [],
+                    eff_size,
+                    resolved_label,
+                    leadlen_val,
+                    params=resolved_params,
+                )
+            elif len(sig.parameters) >= 6:
+                elem = builder_fn(
+                    effective_spec,
+                    eff_pins or [],
+                    eff_size,
+                    resolved_label,
+                    leadlen_val,
+                    resolved_params,
+                )
+            else:
+                elem = builder_fn(effective_spec, eff_pins or [], eff_size, resolved_label, leadlen_val)
             if elem is not None:
                 return elem
         except Exception as exc:
@@ -516,9 +681,10 @@ def build_custom_element(
         clk_pins=clk_pins,
         leadlen_val=leadlen_val,
         draw_fn=draw_fn,
-        symbol_spec=spec,
+        symbol_spec=effective_spec,
         active_pins=eff_pins or [],
         resolved_label=resolved_label,
         explicit_label_loc=explicit_label_loc,
+        resolved_params=resolved_params,
         **init_kwargs,
     )

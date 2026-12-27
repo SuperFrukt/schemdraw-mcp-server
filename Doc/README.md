@@ -110,15 +110,19 @@ Useful forwarded parameter: `response` for `dsp.filter` (`"lp"`, `"hp"`, `"bp"`,
 
 ## Custom Module Libraries
 
-Optional block-module definitions live under [`libraries/`](../libraries/). See the starter pack preview:
+Optional block-module definitions live under [`libraries/`](../libraries/). See the preview sheets:
 
-- [`libraries/arduino_kit_preview.png`](../libraries/arduino_kit_preview.png) ([SVG](../libraries/arduino_kit_preview.svg))
+- **Hardware / Arduino Kit (27 modules):** [`libraries/arduino_kit_preview.png`](../libraries/arduino_kit_preview.png) ([SVG](../libraries/arduino_kit_preview.svg))
+- **GOST 2.743-91 Digital Logic (38 modules, parametric):** [`libraries/digital_logic_preview.png`](../libraries/digital_logic_preview.png) ([SVG](../libraries/digital_logic_preview.svg), [strict JSON](../libraries/digital_logic_strict_preview.png), [parametric showcase](../libraries/digital_logic_parametric_preview.png), [parametric SVG](../libraries/digital_logic_parametric_preview.svg))
 
 To generate a preview sheet for any custom JSON library:
 
 ```bash
-python scripts/render_library_catalog.py libraries/arduino_kit.json --svg --cols 4 --dpi 150
+python scripts/render_library_catalog.py libraries/digital_logic.json --svg --cols 5 --dpi 150
+python scripts/render_library_catalog.py libraries/digital_logic.json --strict --cols 5 --out libraries/digital_logic_strict_preview.png
 ```
+
+For the full JSON schema, script discovery rules, `SymbolContext` drawing API, and `RESOLVERS` parametric API, see **[Creating Your Own Custom Libraries](../README.md#creating-your-own-custom-libraries)** in the root README.
 
 ## Notes on Aliases & Module-Qualified Names
 

@@ -1,0 +1,2731 @@
+{
+  "logic_gate": {
+    "description": "Universal parametric logic gate (AND/NAND/OR/NOR/XOR/XNOR/NOT/BUF/MAJ)",
+    "aliases": [
+      "gost_gate",
+      "universal_gate"
+    ],
+    "label": "4-NAND",
+    "size": [
+      3.0,
+      2.8
+    ],
+    "defaults": {
+      "mode": "nand",
+      "inputs": 4
+    },
+    "pins": [
+      {
+        "name": "X1",
+        "side": "L",
+        "pos": 0.8391
+      },
+      {
+        "name": "X2",
+        "side": "L",
+        "pos": 0.613
+      },
+      {
+        "name": "X3",
+        "side": "L",
+        "pos": 0.387
+      },
+      {
+        "name": "X4",
+        "side": "L",
+        "pos": 0.1609
+      },
+      {
+        "name": "Y",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11
+      }
+    ]
+  },
+  "logic_and_or_not": {
+    "description": "Parametric AND-OR-NOT (AOI) gate with configurable input groups",
+    "aliases": [
+      "ao_not",
+      "aoi_gate",
+      "2i_ili_ne"
+    ],
+    "label": "2-2 AOI",
+    "size": [
+      3.8,
+      2.9
+    ],
+    "defaults": {
+      "groups": [
+        2,
+        2
+      ],
+      "inverted_outputs": true
+    },
+    "pins": [
+      {
+        "name": "X1",
+        "side": "L",
+        "pos": 0.8954
+      },
+      {
+        "name": "X2",
+        "side": "L",
+        "pos": 0.6788
+      },
+      {
+        "name": "X3",
+        "side": "L",
+        "pos": 0.3212
+      },
+      {
+        "name": "X4",
+        "side": "L",
+        "pos": 0.1046
+      },
+      {
+        "name": "Y",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11
+      }
+    ]
+  },
+  "logic_buf_3state": {
+    "description": "Parametric 3-state bus buffer / line driver",
+    "aliases": [
+      "buf_3state",
+      "tristate_gost",
+      "bus_driver"
+    ],
+    "label": "BUF 4-bit",
+    "size": [
+      3.2,
+      3.45
+    ],
+    "defaults": {
+      "bits": 4,
+      "active_low": true,
+      "inverted_outputs": false
+    },
+    "pins": [
+      {
+        "name": "OE",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9153
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.6126
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.4367
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.2607
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0847
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.7644
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.5881
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.4119
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "pos": 0.2356
+      }
+    ]
+  },
+  "logic_schmitt_gost": {
+    "description": "GOST Schmitt-trigger logic gate with hysteresis icon",
+    "aliases": [
+      "gost_schmitt",
+      "schmitt_gost"
+    ],
+    "label": "Schmitt",
+    "size": [
+      3.05,
+      2.0
+    ],
+    "defaults": {
+      "inputs": 2,
+      "inverted_outputs": true
+    },
+    "pins": [
+      {
+        "name": "X1",
+        "side": "L",
+        "pos": 0.6733
+      },
+      {
+        "name": "X2",
+        "side": "L",
+        "pos": 0.3267
+      },
+      {
+        "name": "Y",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11
+      }
+    ]
+  },
+  "ff_rs": {
+    "description": "Asynchronous RS flip-flop (SR latch)",
+    "aliases": [
+      "rs_trigger",
+      "rs_ff",
+      "sr_latch"
+    ],
+    "label": "RS",
+    "size": [
+      3.8,
+      2.0
+    ],
+    "defaults": {
+      "active_low": false
+    },
+    "pins": [
+      {
+        "name": "S",
+        "side": "L",
+        "pos": 0.6733
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "pos": 0.3267
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6733
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3267
+      }
+    ]
+  },
+  "ff_rs_sync": {
+    "description": "Synchronous clocked RS flip-flop (RSC)",
+    "aliases": [
+      "rsc_trigger",
+      "rs_sync",
+      "clocked_rs"
+    ],
+    "label": "RSC",
+    "size": [
+      4.0,
+      2.2
+    ],
+    "defaults": {
+      "active_low": false,
+      "clk_edge": "rising"
+    },
+    "pins": [
+      {
+        "name": "S",
+        "side": "L",
+        "pos": 0.8059
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.5
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "pos": 0.1941
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6529
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3471
+      }
+    ]
+  },
+  "ff_d_latch": {
+    "description": "Transparent D-latch (level-sensitive enable)",
+    "aliases": [
+      "d_latch",
+      "dl_trigger"
+    ],
+    "label": "D-Latch",
+    "size": [
+      3.9,
+      2.2
+    ],
+    "defaults": {
+      "reset": false,
+      "preset": false,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.6529
+      },
+      {
+        "name": "E",
+        "side": "L",
+        "pos": 0.3471
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6529
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3471
+      }
+    ]
+  },
+  "ff_d": {
+    "description": "Edge-triggered D flip-flop with async S/R",
+    "aliases": [
+      "d_trigger",
+      "gost_dff",
+      "d_ff_sr"
+    ],
+    "label": "D-FF",
+    "size": [
+      4.0,
+      2.56
+    ],
+    "defaults": {
+      "reset": true,
+      "preset": true,
+      "active_low": true,
+      "clk_edge": "rising"
+    },
+    "pins": [
+      {
+        "name": "S",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8786
+      },
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.6262
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.3738
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.1214
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6262
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3738
+      }
+    ]
+  },
+  "ff_jk": {
+    "description": "Edge-triggered JK flip-flop with async S/R",
+    "aliases": [
+      "jk_trigger",
+      "gost_jkff",
+      "jk_ff_sr"
+    ],
+    "label": "JK-FF",
+    "size": [
+      4.0,
+      3.08
+    ],
+    "defaults": {
+      "reset": true,
+      "preset": true,
+      "active_low": true,
+      "clk_edge": "rising"
+    },
+    "pins": [
+      {
+        "name": "S",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9031
+      },
+      {
+        "name": "J",
+        "side": "L",
+        "pos": 0.7016
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.5
+      },
+      {
+        "name": "K",
+        "side": "L",
+        "pos": 0.2984
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0969
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6008
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3992
+      }
+    ]
+  },
+  "ff_t": {
+    "description": "Toggle (T) flip-flop",
+    "aliases": [
+      "t_trigger",
+      "t_ff",
+      "toggle_ff"
+    ],
+    "label": "T-FF",
+    "size": [
+      3.9,
+      2.2
+    ],
+    "defaults": {
+      "reset": true,
+      "preset": false,
+      "active_low": true,
+      "clk_edge": "rising"
+    },
+    "pins": [
+      {
+        "name": "  T",
+        "side": "L",
+        "anchorname": "T",
+        "clk": true,
+        "pos": 0.6529
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3471
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6529
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3471
+      }
+    ]
+  },
+  "ff_ms_jk": {
+    "description": "Master-Slave two-stage JK flip-flop (TT)",
+    "aliases": [
+      "jk_ms",
+      "ms_trigger",
+      "tt_trigger"
+    ],
+    "label": "MS-JK",
+    "size": [
+      4.1,
+      3.08
+    ],
+    "defaults": {
+      "reset": true,
+      "preset": true,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "S",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9031
+      },
+      {
+        "name": "J",
+        "side": "L",
+        "pos": 0.7016
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "invert": true,
+        "invertradius": 0.11,
+        "clk": true,
+        "pos": 0.5
+      },
+      {
+        "name": "K",
+        "side": "L",
+        "pos": 0.2984
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0969
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6008
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3992
+      }
+    ]
+  },
+  "ff_monostable": {
+    "description": "Monostable multivibrator / one-shot (AG)",
+    "aliases": [
+      "one_shot",
+      "univibrator",
+      "ag_trigger"
+    ],
+    "label": "AG",
+    "size": [
+      4.0,
+      2.9
+    ],
+    "defaults": {
+      "reset": true,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "RX",
+        "side": "L",
+        "pos": 0.8954
+      },
+      {
+        "name": "CX",
+        "side": "L",
+        "pos": 0.6788
+      },
+      {
+        "name": "  T",
+        "side": "L",
+        "anchorname": "T",
+        "clk": true,
+        "pos": 0.3212
+      },
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.1046
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "pos": 0.6083
+      },
+      {
+        "name": "Q",
+        "side": "R",
+        "anchorname": "Qbar",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3917
+      }
+    ]
+  },
+  "counter": {
+    "description": "Universal cascadable counter (bits, modulus, count_dir, preset, reset)",
+    "aliases": [
+      "counter_n",
+      "universal_counter",
+      "gost_counter",
+      "ct_n"
+    ],
+    "label": "CT2 (4-bit)",
+    "size": [
+      3.8,
+      5.01
+    ],
+    "defaults": {
+      "bits": 4,
+      "count_dir": "up",
+      "preset": true,
+      "reset": true,
+      "enable": true,
+      "cascade": true,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9446
+      },
+      {
+        "name": "PE",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8294
+      },
+      {
+        "name": "V",
+        "side": "L",
+        "anchorname": "EN",
+        "pos": 0.7142
+      },
+      {
+        "name": "  +1",
+        "side": "L",
+        "anchorname": "+1",
+        "clk": true,
+        "pos": 0.599
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.401
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.2858
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.1706
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0554
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.7721
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.6568
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.5415
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.4262
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.2279
+      }
+    ]
+  },
+  "counter_bin": {
+    "description": "Binary ripple/synchronous counter (CT2)",
+    "aliases": [
+      "cnt_bin",
+      "ct2",
+      "binary_counter"
+    ],
+    "label": "CT2 (4-bit)",
+    "size": [
+      3.8,
+      3.45
+    ],
+    "defaults": {
+      "bits": 4,
+      "reset": true,
+      "enable": false,
+      "preset": false,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5881
+      },
+      {
+        "name": "  +1",
+        "side": "L",
+        "anchorname": "+1",
+        "clk": true,
+        "pos": 0.4119
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.9153
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.7393
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.5633
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.3874
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.0847
+      }
+    ]
+  },
+  "counter_bcd": {
+    "description": "Decade BCD counter mod-10 (CT10)",
+    "aliases": [
+      "cnt_bcd",
+      "ct10",
+      "decade_counter",
+      "counter_dec"
+    ],
+    "label": "CT10 (BCD)",
+    "size": [
+      3.8,
+      3.45
+    ],
+    "defaults": {
+      "modulus": 10,
+      "bits": 4,
+      "reset": true,
+      "enable": true,
+      "preset": false,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6763
+      },
+      {
+        "name": "V",
+        "side": "L",
+        "anchorname": "EN",
+        "pos": 0.5
+      },
+      {
+        "name": "  +1",
+        "side": "L",
+        "anchorname": "+1",
+        "clk": true,
+        "pos": 0.3237
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.9153
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.7393
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.5633
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.3874
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.0847
+      }
+    ]
+  },
+  "counter_updown": {
+    "description": "Reversible up/down counter (CT2+-)",
+    "aliases": [
+      "cnt_updown",
+      "reversive_counter",
+      "ct_rev"
+    ],
+    "label": "CT2 (4-bit)",
+    "size": [
+      3.85,
+      5.53
+    ],
+    "defaults": {
+      "bits": 4,
+      "count_dir": "updown",
+      "preset": true,
+      "reset": true,
+      "enable": true,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9503
+      },
+      {
+        "name": "PE",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.847
+      },
+      {
+        "name": "V",
+        "side": "L",
+        "anchorname": "EN",
+        "pos": 0.7437
+      },
+      {
+        "name": "U/D",
+        "side": "L",
+        "anchorname": "UD",
+        "pos": 0.6405
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.5372
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.3595
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.2563
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.153
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0497
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.7957
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.6923
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.5889
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.4855
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.3077
+      },
+      {
+        "name": "BR",
+        "side": "R",
+        "pos": 0.2043
+      }
+    ]
+  },
+  "counter_ring": {
+    "description": "Johnson / Ring shift counter (CD4017 style)",
+    "aliases": [
+      "cnt_ring",
+      "johnson_counter",
+      "cd4017"
+    ],
+    "label": "J-CT/5",
+    "size": [
+      3.63,
+      3.97
+    ],
+    "defaults": {
+      "outputs": 5,
+      "mode": "johnson",
+      "reset": true,
+      "enable": true,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "pos": 0.6499
+      },
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.3501
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.928
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.7783
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.6287
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.4791
+      },
+      {
+        "name": "Q4",
+        "side": "R",
+        "pos": 0.3294
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.072
+      }
+    ]
+  },
+  "register": {
+    "description": "Universal parametric parallel register (RG)",
+    "aliases": [
+      "reg_n",
+      "rg_n",
+      "parallel_reg"
+    ],
+    "label": "RG (4-bit)",
+    "size": [
+      3.6,
+      4.49
+    ],
+    "defaults": {
+      "bits": 4,
+      "reset": true,
+      "enable": true,
+      "tristate": false,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9373
+      },
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8072
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.677
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.4531
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.323
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.1928
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0627
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.6955
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.5652
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.4348
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.3045
+      }
+    ]
+  },
+  "shift_register": {
+    "description": "Universal cascadable shift register (SIPO/SISO/PISO/PIPO/universal)",
+    "aliases": [
+      "srg_n",
+      "shift_reg_n",
+      "gost_srg"
+    ],
+    "label": "SRG 4 (UNIVERSAL)",
+    "size": [
+      3.85,
+      6.05
+    ],
+    "defaults": {
+      "bits": 4,
+      "mode": "universal",
+      "reset": true,
+      "cascade": true,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "R",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.955
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.8613
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.7677
+      },
+      {
+        "name": "  C",
+        "side": "L",
+        "anchorname": "C",
+        "clk": true,
+        "pos": 0.6741
+      },
+      {
+        "name": "SR",
+        "side": "L",
+        "pos": 0.5131
+      },
+      {
+        "name": "SL",
+        "side": "L",
+        "pos": 0.4195
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.3259
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.2323
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.1387
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.045
+      },
+      {
+        "name": "Q0",
+        "side": "R",
+        "pos": 0.7211
+      },
+      {
+        "name": "Q1",
+        "side": "R",
+        "pos": 0.6274
+      },
+      {
+        "name": "Q2",
+        "side": "R",
+        "pos": 0.5337
+      },
+      {
+        "name": "Q3",
+        "side": "R",
+        "pos": 0.44
+      },
+      {
+        "name": "QSO",
+        "side": "R",
+        "pos": 0.2789
+      }
+    ]
+  },
+  "mux": {
+    "description": "Universal parametric multiplexer (MS)",
+    "aliases": [
+      "mux_n",
+      "universal_mux",
+      "gost_mux",
+      "ms_n"
+    ],
+    "label": "MUX 4:1",
+    "size": [
+      3.8,
+      4.49
+    ],
+    "defaults": {
+      "inputs": 4,
+      "enable": true,
+      "active_low": true,
+      "inverted_outputs": false,
+      "data_width": 1
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9373
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.8072
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.677
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.4531
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.323
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.1928
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0627
+      },
+      {
+        "name": "Y",
+        "side": "R"
+      }
+    ]
+  },
+  "mux_2to1": {
+    "description": "2-to-1 multiplexer (MS)",
+    "aliases": [
+      "mux2",
+      "ms_2to1"
+    ],
+    "label": "MUX 2:1",
+    "size": [
+      3.8,
+      2.93
+    ],
+    "defaults": {
+      "inputs": 2,
+      "select_bits": 1
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8971
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.6836
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.3164
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.1029
+      },
+      {
+        "name": "Y",
+        "side": "R"
+      }
+    ]
+  },
+  "mux_4to1": {
+    "description": "4-to-1 multiplexer (MS)",
+    "aliases": [
+      "mux4",
+      "ms_4to1",
+      "74hc153"
+    ],
+    "label": "MUX 4:1",
+    "size": [
+      3.8,
+      4.49
+    ],
+    "defaults": {
+      "inputs": 4,
+      "select_bits": 2
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9373
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.8072
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.677
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.4531
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.323
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.1928
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.0627
+      },
+      {
+        "name": "Y",
+        "side": "R"
+      }
+    ]
+  },
+  "mux_8to1": {
+    "description": "8-to-1 multiplexer (MS)",
+    "aliases": [
+      "ms_8to1",
+      "74hc151",
+      "k155kp7"
+    ],
+    "label": "MUX 8:1",
+    "size": [
+      3.8,
+      7.09
+    ],
+    "defaults": {
+      "inputs": 8,
+      "select_bits": 3
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9621
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.8832
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.8044
+      },
+      {
+        "name": "S2",
+        "side": "L",
+        "pos": 0.7255
+      },
+      {
+        "name": "D0",
+        "side": "L",
+        "pos": 0.5899
+      },
+      {
+        "name": "D1",
+        "side": "L",
+        "pos": 0.511
+      },
+      {
+        "name": "D2",
+        "side": "L",
+        "pos": 0.4322
+      },
+      {
+        "name": "D3",
+        "side": "L",
+        "pos": 0.3533
+      },
+      {
+        "name": "D4",
+        "side": "L",
+        "pos": 0.2745
+      },
+      {
+        "name": "D5",
+        "side": "L",
+        "pos": 0.1956
+      },
+      {
+        "name": "D6",
+        "side": "L",
+        "pos": 0.1168
+      },
+      {
+        "name": "D7",
+        "side": "L",
+        "pos": 0.0379
+      },
+      {
+        "name": "Y",
+        "side": "R"
+      }
+    ]
+  },
+  "demux": {
+    "description": "Universal parametric demultiplexer (DMS)",
+    "aliases": [
+      "demux_n",
+      "universal_demux",
+      "gost_demux",
+      "dms_n"
+    ],
+    "label": "DEMUX 1:4",
+    "size": [
+      3.8,
+      2.93
+    ],
+    "defaults": {
+      "outputs": 4,
+      "enable": true,
+      "active_low": true,
+      "inverted_outputs": false
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8971
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.6836
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.4701
+      },
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.1029
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.821
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.607
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.393
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "pos": 0.179
+      }
+    ]
+  },
+  "demux_1to2": {
+    "description": "1-to-2 demultiplexer (DMS)",
+    "aliases": [
+      "demux2",
+      "dms_1to2"
+    ],
+    "label": "DEMUX 1:2",
+    "size": [
+      3.8,
+      2.8
+    ],
+    "defaults": {
+      "outputs": 2,
+      "select_bits": 1
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8075
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.5814
+      },
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.1925
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.613
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.387
+      }
+    ]
+  },
+  "demux_1to4": {
+    "description": "1-to-4 demultiplexer (DMS)",
+    "aliases": [
+      "demux4",
+      "dms_1to4",
+      "74hc139_dmx"
+    ],
+    "label": "DEMUX 1:4",
+    "size": [
+      3.8,
+      2.93
+    ],
+    "defaults": {
+      "outputs": 4,
+      "select_bits": 2
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8971
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.6836
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.4701
+      },
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.1029
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.821
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.607
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.393
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "pos": 0.179
+      }
+    ]
+  },
+  "demux_1to8": {
+    "description": "1-to-8 demultiplexer (DMS)",
+    "aliases": [
+      "demux8",
+      "dms_1to8",
+      "74hc138_dmx"
+    ],
+    "label": "DEMUX 1:8",
+    "size": [
+      3.8,
+      4.64
+    ],
+    "defaults": {
+      "outputs": 8,
+      "select_bits": 3
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.7964
+      },
+      {
+        "name": "S0",
+        "side": "L",
+        "pos": 0.6708
+      },
+      {
+        "name": "S1",
+        "side": "L",
+        "pos": 0.5452
+      },
+      {
+        "name": "S2",
+        "side": "L",
+        "pos": 0.4196
+      },
+      {
+        "name": "D",
+        "side": "L",
+        "pos": 0.2036
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.9396
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.814
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.6884
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "pos": 0.5628
+      },
+      {
+        "name": "Y4",
+        "side": "R",
+        "pos": 0.4372
+      },
+      {
+        "name": "Y5",
+        "side": "R",
+        "pos": 0.3116
+      },
+      {
+        "name": "Y6",
+        "side": "R",
+        "pos": 0.186
+      },
+      {
+        "name": "Y7",
+        "side": "R",
+        "pos": 0.0604
+      }
+    ]
+  },
+  "digital_encoder": {
+    "description": "Universal parametric encoder (binary/priority/bcd)",
+    "aliases": [
+      "enc_n",
+      "universal_encoder",
+      "gost_encoder",
+      "cd_n"
+    ],
+    "label": "CD 8:3",
+    "size": [
+      3.8,
+      4.64
+    ],
+    "defaults": {
+      "inputs": 8,
+      "mode": "binary"
+    },
+    "pins": [
+      {
+        "name": "I0",
+        "side": "L",
+        "pos": 0.9396
+      },
+      {
+        "name": "I1",
+        "side": "L",
+        "pos": 0.814
+      },
+      {
+        "name": "I2",
+        "side": "L",
+        "pos": 0.6884
+      },
+      {
+        "name": "I3",
+        "side": "L",
+        "pos": 0.5628
+      },
+      {
+        "name": "I4",
+        "side": "L",
+        "pos": 0.4372
+      },
+      {
+        "name": "I5",
+        "side": "L",
+        "pos": 0.3116
+      },
+      {
+        "name": "I6",
+        "side": "L",
+        "pos": 0.186
+      },
+      {
+        "name": "I7",
+        "side": "L",
+        "pos": 0.0604
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.6256
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.5
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.3744
+      }
+    ]
+  },
+  "encoder_4to2": {
+    "description": "4-to-2 binary encoder (CD)",
+    "aliases": [
+      "enc_4to2",
+      "cd_4to2"
+    ],
+    "label": "CD 4:2",
+    "size": [
+      3.8,
+      2.8
+    ],
+    "defaults": {
+      "inputs": 4,
+      "outputs": 2,
+      "mode": "binary"
+    },
+    "pins": [
+      {
+        "name": "I0",
+        "side": "L",
+        "pos": 0.8391
+      },
+      {
+        "name": "I1",
+        "side": "L",
+        "pos": 0.613
+      },
+      {
+        "name": "I2",
+        "side": "L",
+        "pos": 0.387
+      },
+      {
+        "name": "I3",
+        "side": "L",
+        "pos": 0.1609
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.613
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.387
+      }
+    ]
+  },
+  "encoder_8to3_prio": {
+    "description": "8-to-3 cascadable priority encoder (74HC148 / K155IV1)",
+    "aliases": [
+      "enc_8to3",
+      "prio_enc8",
+      "74hc148",
+      "k155iv1"
+    ],
+    "label": "CD 8:3",
+    "size": [
+      3.8,
+      5.53
+    ],
+    "defaults": {
+      "inputs": 8,
+      "outputs": 3,
+      "mode": "priority",
+      "cascade": true,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "EI",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9503
+      },
+      {
+        "name": "I0",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.7727
+      },
+      {
+        "name": "I1",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6694
+      },
+      {
+        "name": "I2",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5661
+      },
+      {
+        "name": "I3",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.4628
+      },
+      {
+        "name": "I4",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3595
+      },
+      {
+        "name": "I5",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.2563
+      },
+      {
+        "name": "I6",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.153
+      },
+      {
+        "name": "I7",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0497
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.744
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6406
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5372
+      },
+      {
+        "name": "GS",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3594
+      },
+      {
+        "name": "EO",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.256
+      }
+    ]
+  },
+  "encoder_dec_bcd": {
+    "description": "10-to-4 decimal-to-BCD priority encoder (K155IV3)",
+    "aliases": [
+      "enc_10to4",
+      "bcd_encoder",
+      "74hc147",
+      "k155iv3"
+    ],
+    "label": "CD 10:4",
+    "size": [
+      3.8,
+      5.68
+    ],
+    "defaults": {
+      "inputs": 10,
+      "outputs": 4,
+      "mode": "bcd",
+      "cascade": false,
+      "active_low": true
+    },
+    "pins": [
+      {
+        "name": "I0",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9517
+      },
+      {
+        "name": "I1",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8514
+      },
+      {
+        "name": "I2",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.751
+      },
+      {
+        "name": "I3",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6506
+      },
+      {
+        "name": "I4",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5502
+      },
+      {
+        "name": "I5",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.4498
+      },
+      {
+        "name": "I6",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3494
+      },
+      {
+        "name": "I7",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.249
+      },
+      {
+        "name": "I8",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.1486
+      },
+      {
+        "name": "I9",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0483
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6506
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5502
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.4498
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3494
+      }
+    ]
+  },
+  "decoder": {
+    "description": "Universal parametric decoder (binary/bcd_dec/7seg)",
+    "aliases": [
+      "dec_n",
+      "universal_decoder",
+      "gost_decoder",
+      "dc_n"
+    ],
+    "label": "DC 3:8",
+    "size": [
+      3.8,
+      4.64
+    ],
+    "defaults": {
+      "inputs": 3,
+      "mode": "binary",
+      "enable": true,
+      "active_low": true,
+      "inverted_outputs": false
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.7336
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.5176
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.392
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.2664
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "pos": 0.9396
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "pos": 0.814
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "pos": 0.6884
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "pos": 0.5628
+      },
+      {
+        "name": "Y4",
+        "side": "R",
+        "pos": 0.4372
+      },
+      {
+        "name": "Y5",
+        "side": "R",
+        "pos": 0.3116
+      },
+      {
+        "name": "Y6",
+        "side": "R",
+        "pos": 0.186
+      },
+      {
+        "name": "Y7",
+        "side": "R",
+        "pos": 0.0604
+      }
+    ]
+  },
+  "decoder_2to4": {
+    "description": "2-to-4 binary decoder (DC)",
+    "aliases": [
+      "dec_2to4",
+      "dc_2to4",
+      "74hc139"
+    ],
+    "label": "DC 2:4",
+    "size": [
+      3.8,
+      2.8
+    ],
+    "defaults": {
+      "inputs": 2,
+      "outputs": 4,
+      "mode": "binary",
+      "enable": true,
+      "active_low": true,
+      "inverted_outputs": true
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8075
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.4186
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.1925
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8391
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.613
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.387
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.1609
+      }
+    ]
+  },
+  "decoder_3to8": {
+    "description": "3-to-8 binary decoder (74HC138 / K155ID7)",
+    "aliases": [
+      "dec_3to8",
+      "dc_3to8",
+      "74hc138",
+      "k155id7"
+    ],
+    "label": "DC 3:8",
+    "size": [
+      3.8,
+      4.64
+    ],
+    "defaults": {
+      "inputs": 3,
+      "outputs": 8,
+      "mode": "binary",
+      "enable": true,
+      "active_low": true,
+      "inverted_outputs": true
+    },
+    "pins": [
+      {
+        "name": "EN",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.7336
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.5176
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.392
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.2664
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9396
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.814
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6884
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5628
+      },
+      {
+        "name": "Y4",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.4372
+      },
+      {
+        "name": "Y5",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3116
+      },
+      {
+        "name": "Y6",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.186
+      },
+      {
+        "name": "Y7",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0604
+      }
+    ]
+  },
+  "decoder_bcd_dec": {
+    "description": "BCD-to-decimal 4-to-10 decoder (K155ID1 / 7442)",
+    "aliases": [
+      "dec_4to10",
+      "bcd_decoder",
+      "k155id1",
+      "7442"
+    ],
+    "label": "DC 4:10",
+    "size": [
+      3.8,
+      5.68
+    ],
+    "defaults": {
+      "inputs": 4,
+      "outputs": 10,
+      "mode": "bcd_dec",
+      "enable": false,
+      "inverted_outputs": true
+    },
+    "pins": [
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.6506
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.5502
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.4498
+      },
+      {
+        "name": "A3",
+        "side": "L",
+        "pos": 0.3494
+      },
+      {
+        "name": "Y0",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9517
+      },
+      {
+        "name": "Y1",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.8514
+      },
+      {
+        "name": "Y2",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.751
+      },
+      {
+        "name": "Y3",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.6506
+      },
+      {
+        "name": "Y4",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.5502
+      },
+      {
+        "name": "Y5",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.4498
+      },
+      {
+        "name": "Y6",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.3494
+      },
+      {
+        "name": "Y7",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.249
+      },
+      {
+        "name": "Y8",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.1486
+      },
+      {
+        "name": "Y9",
+        "side": "R",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.0483
+      }
+    ]
+  },
+  "decoder_bcd_7seg": {
+    "description": "BCD-to-7-segment display decoder (CD4511 / K176ID2)",
+    "aliases": [
+      "dec_7seg",
+      "7seg_decoder",
+      "cd4511",
+      "k176id2"
+    ],
+    "label": "DC 7-seg",
+    "size": [
+      3.8,
+      4.12
+    ],
+    "defaults": {
+      "inputs": 4,
+      "outputs": 7,
+      "mode": "7seg",
+      "active_low": true,
+      "inverted_outputs": false
+    },
+    "pins": [
+      {
+        "name": "LT",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.9108
+      },
+      {
+        "name": "BI",
+        "side": "L",
+        "invert": true,
+        "invertradius": 0.11,
+        "pos": 0.7672
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.5201
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.3765
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.2328
+      },
+      {
+        "name": "A3",
+        "side": "L",
+        "pos": 0.0892
+      },
+      {
+        "name": "a",
+        "side": "R",
+        "pos": 0.9309
+      },
+      {
+        "name": "b",
+        "side": "R",
+        "pos": 0.7873
+      },
+      {
+        "name": "c",
+        "side": "R",
+        "pos": 0.6436
+      },
+      {
+        "name": "d",
+        "side": "R",
+        "pos": 0.5
+      },
+      {
+        "name": "e",
+        "side": "R",
+        "pos": 0.3564
+      },
+      {
+        "name": "f",
+        "side": "R",
+        "pos": 0.2127
+      },
+      {
+        "name": "g",
+        "side": "R",
+        "pos": 0.0691
+      }
+    ]
+  },
+  "adder": {
+    "description": "Universal cascadable N-bit binary adder (SM)",
+    "aliases": [
+      "adder_n",
+      "sum_n",
+      "gost_sm",
+      "full_adder"
+    ],
+    "label": "SM (4-bit)",
+    "size": [
+      3.6,
+      5.78
+    ],
+    "defaults": {
+      "bits": 4,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "CI",
+        "side": "L",
+        "pos": 0.9527
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.7952
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.6968
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.5984
+      },
+      {
+        "name": "A3",
+        "side": "L",
+        "pos": 0.5
+      },
+      {
+        "name": "B0",
+        "side": "L",
+        "pos": 0.3426
+      },
+      {
+        "name": "B1",
+        "side": "L",
+        "pos": 0.2442
+      },
+      {
+        "name": "B2",
+        "side": "L",
+        "pos": 0.1458
+      },
+      {
+        "name": "B3",
+        "side": "L",
+        "pos": 0.0473
+      },
+      {
+        "name": "S0",
+        "side": "R",
+        "pos": 0.7265
+      },
+      {
+        "name": "S1",
+        "side": "R",
+        "pos": 0.628
+      },
+      {
+        "name": "S2",
+        "side": "R",
+        "pos": 0.5295
+      },
+      {
+        "name": "S3",
+        "side": "R",
+        "pos": 0.4311
+      },
+      {
+        "name": "CO",
+        "side": "R",
+        "pos": 0.2735
+      }
+    ]
+  },
+  "comparator": {
+    "description": "Universal cascadable N-bit magnitude comparator (COMP / 74HC85)",
+    "aliases": [
+      "comp_n",
+      "mag_comp",
+      "gost_comp",
+      "74hc85"
+    ],
+    "label": "COMP (4-bit)",
+    "size": [
+      3.8,
+      6.82
+    ],
+    "defaults": {
+      "bits": 4,
+      "cascade": true
+    },
+    "pins": [
+      {
+        "name": "I<",
+        "side": "L",
+        "anchorname": "ILT",
+        "pos": 0.9604
+      },
+      {
+        "name": "I=",
+        "side": "L",
+        "anchorname": "IEQ",
+        "pos": 0.8782
+      },
+      {
+        "name": "I>",
+        "side": "L",
+        "anchorname": "IGT",
+        "pos": 0.796
+      },
+      {
+        "name": "A0",
+        "side": "L",
+        "pos": 0.6644
+      },
+      {
+        "name": "A1",
+        "side": "L",
+        "pos": 0.5822
+      },
+      {
+        "name": "A2",
+        "side": "L",
+        "pos": 0.5
+      },
+      {
+        "name": "A3",
+        "side": "L",
+        "pos": 0.4178
+      },
+      {
+        "name": "B0",
+        "side": "L",
+        "pos": 0.2862
+      },
+      {
+        "name": "B1",
+        "side": "L",
+        "pos": 0.204
+      },
+      {
+        "name": "B2",
+        "side": "L",
+        "pos": 0.1218
+      },
+      {
+        "name": "B3",
+        "side": "L",
+        "pos": 0.0396
+      },
+      {
+        "name": "A<B",
+        "side": "R",
+        "anchorname": "LT",
+        "pos": 0.5823
+      },
+      {
+        "name": "A=B",
+        "side": "R",
+        "anchorname": "EQ",
+        "pos": 0.5
+      },
+      {
+        "name": "A>B",
+        "side": "R",
+        "anchorname": "GT",
+        "pos": 0.4177
+      }
+    ]
+  }
+}

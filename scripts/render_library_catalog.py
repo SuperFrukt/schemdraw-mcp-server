@@ -22,7 +22,12 @@ if str(REPO_ROOT) not in sys.path:
 
 import schemdraw
 import schemdraw.elements as elm
-from custom_symbols import build_custom_element, discover_symbol_renderer
+from custom_symbols import (
+    build_custom_element,
+    discover_symbol_renderer,
+    discover_symbol_resolver,
+    resolve_custom_spec,
+)
 
 
 def render_catalog(
@@ -43,12 +48,21 @@ def render_catalog(
     cols = max(1, min(cols, n))
     rows = (n + cols - 1) // cols
 
+    # Pre-resolve renderers, resolvers, and parametric dimensions before computing grid cells
+    resolved_entries: list[tuple[str, dict[str, Any], dict[str, Any], Any, Any]] = []
+    for mod_name, raw_spec in items:
+        renderer = discover_symbol_renderer(mod_name, raw_spec, lib_path)
+        resolver = discover_symbol_resolver(mod_name, raw_spec, lib_path)
+        preview_params = raw_spec.get("preview_params") if isinstance(raw_spec.get("preview_params"), dict) else {}
+        eff_spec, eff_params = resolve_custom_spec(raw_spec, resolver, preview_params)
+        resolved_entries.append((mod_name, eff_spec, eff_params, renderer, resolver))
+
     # Compute per-column widths and per-row heights so no blocks or captions collide
-    pad_x = 3.8
-    pad_y = 4.4
+    pad_x = 4.2
+    pad_y = 4.8
     col_widths = [0.0] * cols
     row_heights = [0.0] * rows
-    for idx, (_name, spec) in enumerate(items):
+    for idx, (_name, spec, _params, _renderer, _resolver) in enumerate(resolved_entries):
         r, c = divmod(idx, cols)
         sz = spec.get("size") or [3.6, 3.0]
         w, h = float(sz[0]), float(sz[1])
@@ -83,7 +97,7 @@ def render_catalog(
             .label(title, loc="top", fontsize=fontsize + 5, font="sans-serif")
         )
 
-        for idx, (mod_name, spec) in enumerate(items):
+        for idx, (mod_name, spec, eff_params, renderer, resolver) in enumerate(resolved_entries):
             r, c = divmod(idx, cols)
             cx = col_centers[c]
             cy = row_centers[r]
@@ -92,7 +106,6 @@ def render_catalog(
             bx = cx - bw / 2.0
             by = cy - bh / 2.0
 
-            renderer = discover_symbol_renderer(mod_name, spec, lib_path)
             elem = build_custom_element(
                 spec=spec,
                 eff_pins=spec.get("pins") or [],
@@ -102,6 +115,8 @@ def render_catalog(
                 explicit_label_loc=False,
                 renderer=renderer,
                 strict_symbols=strict,
+                params=eff_params,
+                resolver=None,
             ).theta(0)
             is_builder = renderer is not None and not strict and renderer[0] == "builder"
             if spec.get("label") and not is_builder:
@@ -113,6 +128,8 @@ def render_catalog(
                 tags.append("auto-hide")
             if renderer is not None and not strict:
                 tags.append("extended")
+            if resolver is not None:
+                tags.append("parametric")
             tag_suffix = f" [{', '.join(tags)}]" if tags else ""
             d.add(
                 elm.Label()

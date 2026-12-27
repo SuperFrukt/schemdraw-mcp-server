@@ -27,6 +27,8 @@ from custom_symbols import (
     build_ic_kwargs,
     default_strict_symbols,
     discover_symbol_renderer,
+    discover_symbol_resolver,
+    resolve_custom_spec,
 )
 from extra_elements import EXTRA_ELEMENTS, WheatstoneIEC
 from mcp.server.models import InitializationOptions
@@ -60,8 +62,31 @@ dot_points: list[tuple[float, float]] = []
 custom_modules: dict[str, dict[str, Any]] = {}
 custom_aliases: dict[str, str] = {}
 custom_renderers: dict[str, tuple[str, Any]] = {}
+custom_resolvers: dict[str, Any] = {}
 _custom_libs_loaded: bool = False
 _component_map_cache = None
+
+PARAMETRIC_CUSTOM_KEYS: tuple[str, ...] = (
+    "bits",
+    "inputs",
+    "outputs",
+    "select_bits",
+    "modulus",
+    "count_dir",
+    "mode",
+    "reset",
+    "preset",
+    "enable",
+    "cascade",
+    "active_low",
+    "inverted_outputs",
+    "tristate",
+    "clk_edge",
+    "data_width",
+    "groups",
+    "open_collector",
+    "params",
+)
 
 NON_TERMINAL_TYPES = {
     "ground",
@@ -247,12 +272,13 @@ def _build_component_map():
 
 def _load_custom_libraries(force: bool = False):
     """Load optional custom module definitions from JSON libraries (libraries/*.json and SCHEMDRAW_LIBS)."""
-    global custom_modules, custom_aliases, custom_renderers, _custom_libs_loaded
+    global custom_modules, custom_aliases, custom_renderers, custom_resolvers, _custom_libs_loaded
     if _custom_libs_loaded and not force:
         return
     custom_modules = {}
     custom_aliases = {}
     custom_renderers = {}
+    custom_resolvers = {}
     _custom_libs_loaded = True
 
     json_files: list[Path] = []
@@ -294,6 +320,9 @@ def _load_custom_libraries(force: bool = False):
             renderer = discover_symbol_renderer(str(mod_name), spec, resolved)
             if renderer is not None:
                 custom_renderers[key] = renderer
+            resolver = discover_symbol_resolver(str(mod_name), spec, resolved)
+            if resolver is not None:
+                custom_resolvers[key] = resolver
             for alias in spec.get("aliases", []) or []:
                 if isinstance(alias, str) and alias.strip():
                     custom_aliases[alias.lower()] = key
@@ -313,6 +342,14 @@ def _get_custom_renderer(component_type: str) -> tuple[str, Any] | None:
     key = component_type.lower()
     key = custom_aliases.get(key, key)
     return custom_renderers.get(key)
+
+
+def _get_custom_resolver(component_type: str) -> Any | None:
+    """Look up an optional parametric spec resolver by module name or alias."""
+    _load_custom_libraries()
+    key = component_type.lower()
+    key = custom_aliases.get(key, key)
+    return custom_resolvers.get(key)
 
 
 def get_component_class(component_type: str):
@@ -603,7 +640,20 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
 
     custom_spec = _get_custom_module(component_type)
     custom_renderer = _get_custom_renderer(component_type) if custom_spec is not None else None
+    custom_resolver = _get_custom_resolver(component_type) if custom_spec is not None else None
+    resolved_spec = custom_spec
+    resolved_params: dict[str, Any] = {}
     if custom_spec is not None:
+        user_params: dict[str, Any] = {}
+        raw_params = arguments.get("params")
+        if isinstance(raw_params, dict):
+            user_params.update(raw_params)
+        for pkey in PARAMETRIC_CUSTOM_KEYS:
+            if pkey == "params":
+                continue
+            if arguments.get(pkey) is not None:
+                user_params[pkey] = arguments[pkey]
+        resolved_spec, resolved_params = resolve_custom_spec(custom_spec, custom_resolver, user_params)
         ComponentClass = SmartIc
         ctype_lower = "ic"
     else:
@@ -617,7 +667,7 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         if arguments.get("strict_symbols") is not None
         else bool(circuit_state.get("strict_symbols", default_strict_symbols()))
     )
-    label = arguments.get("label") if arguments.get("label") is not None else (custom_spec.get("label") if custom_spec else None)
+    label = arguments.get("label") if arguments.get("label") is not None else (resolved_spec.get("label") if resolved_spec else None)
     value = arguments.get("value")
     label_loc = arguments.get("label_loc")
     explicit_label_loc = bool(label_loc)
@@ -630,16 +680,16 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         combined_label = str(value)
 
     init_kwargs: dict[str, Any] = {}
-    eff_pins = arguments.get("pins") if arguments.get("pins") is not None else (custom_spec.get("pins") if custom_spec else None)
-    eff_size = arguments.get("size") if arguments.get("size") is not None else (custom_spec.get("size") if custom_spec else None)
-    eff_leadlen = arguments.get("leadlen") if arguments.get("leadlen") is not None else (custom_spec.get("leadlen") if custom_spec else None)
+    eff_pins = arguments.get("pins") if arguments.get("pins") is not None else (resolved_spec.get("pins") if resolved_spec else None)
+    eff_size = arguments.get("size") if arguments.get("size") is not None else (resolved_spec.get("size") if resolved_spec else None)
+    eff_leadlen = arguments.get("leadlen") if arguments.get("leadlen") is not None else (resolved_spec.get("leadlen") if resolved_spec else None)
 
     # Filter unused pins ONLY when enabled in the module library definition (hide_unused_pins: true)
     # or explicitly requested via show_pins.
-    if custom_spec is not None and eff_pins:
+    if resolved_spec is not None and eff_pins:
         if arguments.get("show_pins"):
             eff_pins = _filter_and_reslot_pins(eff_pins, {str(x) for x in arguments["show_pins"]})
-        elif custom_spec.get("hide_unused_pins") and used_pins:
+        elif resolved_spec.get("hide_unused_pins") and used_pins:
             eff_pins = _filter_and_reslot_pins(eff_pins, used_pins)
 
     bare_type = ctype_lower.split(".", 1)[-1]
@@ -670,12 +720,12 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
         "cathode",
         "vout",
         "labels",
-    )
+    ) + PARAMETRIC_CUSTOM_KEYS
 
     used_builder = False
-    if custom_spec is not None:
+    if resolved_spec is not None:
         elem = build_custom_element(
-            spec=custom_spec,
+            spec=resolved_spec,
             eff_pins=eff_pins,
             eff_size=eff_size,
             eff_leadlen=eff_leadlen,
@@ -683,6 +733,8 @@ def _do_add_component(arguments: dict[str, Any], used_pins: set[str] | None = No
             explicit_label_loc=explicit_label_loc,
             renderer=custom_renderer,
             strict_symbols=eff_strict,
+            params=resolved_params,
+            resolver=None,
         )
         used_builder = (
             custom_renderer is not None
@@ -1301,6 +1353,24 @@ async def handle_list_tools() -> list[Tool]:
                                 "cathode": {"type": "boolean"},
                                 "vout": {"type": "boolean"},
                                 "labels": {"type": "array", "items": {"type": "string"}},
+                                "bits": {"type": "integer", "description": "Bit width for parametric counters, registers, adders, comparators, buffers"},
+                                "outputs": {"type": "integer", "description": "Output count for parametric demultiplexers, encoders, decoders, ring counters"},
+                                "select_bits": {"type": "integer", "description": "Address/select bit count for MUX/DEMUX"},
+                                "modulus": {"type": "integer", "description": "Counting modulus (e.g. 10 for BCD) for parametric counters"},
+                                "count_dir": {"type": "string", "enum": ["up", "down", "updown"], "description": "Count direction for parametric counters"},
+                                "mode": {"type": "string", "description": "Operating mode for parametric gates, shift registers, encoders, decoders, counters"},
+                                "reset": {"type": ["boolean", "string"], "description": "Include reset input (true/false/'sync'/'async')"},
+                                "preset": {"type": ["boolean", "string"], "description": "Include preset/load input"},
+                                "enable": {"type": "boolean", "description": "Include enable input"},
+                                "cascade": {"type": "boolean", "description": "Include cascade carry/borrow/expansion pins"},
+                                "active_low": {"type": "boolean", "description": "Use active-low control inputs"},
+                                "inverted_outputs": {"type": "boolean", "description": "Invert outputs with bubbles"},
+                                "tristate": {"type": "boolean", "description": "Show 3-state output capability"},
+                                "clk_edge": {"type": "string", "enum": ["rising", "falling"], "description": "Clock active edge"},
+                                "data_width": {"type": "integer", "description": "Data word width per channel (e.g. multi-bit MUX)"},
+                                "groups": {"type": "array", "items": {"type": "integer"}, "description": "AND-group input widths for AOI gates (e.g. [2, 2])"},
+                                "open_collector": {"type": "boolean", "description": "Mark open-collector/open-drain output"},
+                                "params": {"type": "object", "description": "Arbitrary parametric kwargs dict forwarded to custom module resolvers"},
                             },
                         },
                     },
@@ -1486,6 +1556,24 @@ async def handle_list_tools() -> list[Tool]:
                     "cathode": {"type": "boolean", "description": "Common cathode label flag for SevenSegment"},
                     "vout": {"type": "boolean", "description": "Add vo1/vo2 output terminals on Wheatstone bridge"},
                     "labels": {"type": "array", "items": {"type": "string"}, "description": "Optional arm labels for Wheatstone bridge"},
+                    "bits": {"type": "integer", "description": "Bit width for parametric counters, registers, adders, comparators, buffers"},
+                    "outputs": {"type": "integer", "description": "Output count for parametric demultiplexers, encoders, decoders, ring counters"},
+                    "select_bits": {"type": "integer", "description": "Address/select bit count for MUX/DEMUX"},
+                    "modulus": {"type": "integer", "description": "Counting modulus (e.g. 10 for BCD) for parametric counters"},
+                    "count_dir": {"type": "string", "enum": ["up", "down", "updown"], "description": "Count direction for parametric counters"},
+                    "mode": {"type": "string", "description": "Operating mode for parametric gates, shift registers, encoders, decoders, counters"},
+                    "reset": {"type": ["boolean", "string"], "description": "Include reset input (true/false/'sync'/'async')"},
+                    "preset": {"type": ["boolean", "string"], "description": "Include preset/load input"},
+                    "enable": {"type": "boolean", "description": "Include enable input"},
+                    "cascade": {"type": "boolean", "description": "Include cascade carry/borrow/expansion pins"},
+                    "active_low": {"type": "boolean", "description": "Use active-low control inputs"},
+                    "inverted_outputs": {"type": "boolean", "description": "Invert outputs with bubbles"},
+                    "tristate": {"type": "boolean", "description": "Show 3-state output capability"},
+                    "clk_edge": {"type": "string", "enum": ["rising", "falling"], "description": "Clock active edge"},
+                    "data_width": {"type": "integer", "description": "Data word width per channel (e.g. multi-bit MUX)"},
+                    "groups": {"type": "array", "items": {"type": "integer"}, "description": "AND-group input widths for AOI gates (e.g. [2, 2])"},
+                    "open_collector": {"type": "boolean", "description": "Mark open-collector/open-drain output"},
+                    "params": {"type": "object", "description": "Arbitrary parametric kwargs dict forwarded to custom module resolvers"},
                 },
                 "required": ["component_type", "component_id"],
             },
@@ -1816,7 +1904,12 @@ async def handle_call_tool(
                     desc = spec.get("description", "")
                     aliases = spec.get("aliases", [])
                     suffix = f" (aliases: {', '.join(aliases)})" if aliases else ""
-                    ext_tag = " [extended symbol]" if mod_name in custom_renderers else ""
+                    tags = []
+                    if mod_name in custom_renderers:
+                        tags.append("extended symbol")
+                    if mod_name in custom_resolvers:
+                        tags.append("parametric")
+                    ext_tag = f" [{', '.join(tags)}]" if tags else ""
                     desc_part = f": {desc}" if desc else ""
                     components_list.append(f"  - custom.{mod_name}{desc_part}{suffix}{ext_tag}")
                 total_elements += len(custom_modules)

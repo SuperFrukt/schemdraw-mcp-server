@@ -188,16 +188,16 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
-# Generated circuit diagrams
-*.png
-*.svg
-*.pdf
-!libraries/*_preview.png
-!libraries/*_preview.svg
-!Doc/*.png
-!Doc/*.svg
-circuits/
-output/
+# # Generated circuit diagrams
+# *.png
+# *.svg
+# *.pdf
+# !libraries/*_preview.png
+# !libraries/*_preview.svg
+# !Doc/*.png
+# !Doc/*.svg
+# circuits/
+# output/
 
 # Temporary files
 temp/
